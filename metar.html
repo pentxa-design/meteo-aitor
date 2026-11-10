@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="METAR">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/metar-180.png">
+<title>Traductor de METAR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Una columna: pegar arriba, veredicto grande, y debajo trozo a trozo (código → castellano) */
+:root{
+  --bg:#f2f4f7; --card:#ffffff; --fg:#15202b; --mut:#586776; --line:#d8dfe7; --code:#e7edf4;
+  --accent:#1d5fa8; --rain:#1f6fd1; --storm:#c62828; --dry:#2e7d4f; --sir:#0b7f86; --warn:#a86200; --vfr:#1f9d55; --mvfr:#2563eb; --ifr:#dc2626; --lifr:#c026d3;
+  --f-body:"Atkinson Hyperlegible",-apple-system,system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f151b; --card:#17202a; --fg:#e6edf3; --mut:#9aa8b6; --line:#2a3644; --code:#223040;
+  --accent:#78acff; --rain:#6aa8ff; --storm:#ff6b6b; --dry:#5fd08e; --sir:#4fd1c5; --warn:#ffb74d; --vfr:#4ade80; --mvfr:#60a5fa; --ifr:#f87171; --lifr:#e879f9; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f151b; --card:#17202a; --fg:#e6edf3; --mut:#9aa8b6; --line:#2a3644; --code:#223040;
+  --accent:#78acff; --rain:#6aa8ff; --storm:#ff6b6b; --dry:#5fd08e; --sir:#4fd1c5; --warn:#ffb74d; --vfr:#4ade80; --mvfr:#60a5fa; --ifr:#f87171; --lifr:#e879f9; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:17px/1.5 var(--f-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:760px;margin:0 auto;padding-block:24px 56px;display:grid;gap:20px}
+h1{font-size:1.6rem;margin:0;text-wrap:balance}
+.sub{margin:4px 0 0;color:var(--mut)}
+textarea{width:100%;min-height:110px;resize:vertical;font:15px/1.45 var(--f-mono);padding:12px;border:1px solid var(--line);
+  border-radius:8px;background:var(--card);color:var(--fg)}
+textarea:focus-visible,input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fila{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button{font:inherit;font-size:.95rem;border-radius:8px;padding:8px 14px;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg)}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.ej{font-size:.85rem;padding:5px 10px;border-radius:999px}
+.etq{font-size:.78rem;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
+.tarjeta{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.veredicto{padding:14px 16px;display:grid;gap:2px;background:color-mix(in srgb,var(--c) 13%,var(--card));border-bottom:1px solid var(--line)}
+.veredicto b{font-size:1.45rem;color:var(--c);line-height:1.2}
+.veredicto span{color:var(--fg)}
+.crudo{font:13px/1.4 var(--f-mono);color:var(--mut);padding:10px 16px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+dl{margin:0;display:grid;grid-template-columns:minmax(92px,auto) 1fr;font-size:.97rem}
+dt,dd{margin:0;padding:9px 16px;border-bottom:1px solid var(--line)}
+dt{color:var(--mut);font-size:.85rem;padding-top:11px}
+dd{min-width:0}
+dl > :nth-last-child(-n+2){border-bottom:0}
+code{font:13px var(--f-mono);background:var(--code);padding:1px 6px;border-radius:4px;margin-right:6px;white-space:nowrap}
+.p{background:color-mix(in srgb,var(--accent) 6%,var(--card))}
+.malo{color:var(--warn);font-weight:700}
+.cat{padding:9px 16px;border-bottom:1px solid var(--line);font-size:.92rem;display:grid;gap:3px}
+.cat b{justify-self:start;color:var(--card);background:var(--c);padding:1px 9px;border-radius:6px;font-size:.85rem;letter-spacing:.04em}
+.nota{font-size:.88rem;color:var(--mut)}
+.ayuda{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:10px}
+.ayuda h2{font-size:1.05rem;margin:0}
+input{font:15px var(--f-mono);width:7.5em;padding:7px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);text-transform:uppercase}
+a{color:var(--accent)}
+@media (max-width:480px){dl{grid-template-columns:1fr}dt{border-bottom:0;padding-bottom:0}}
+@media (prefers-reduced-motion:no-preference){.tarjeta{animation:entra .18s ease-out}@keyframes entra{from{transform:translateY(4px)}to{transform:none}}}
+</style>
+
+</head>
+<body>
+<main>
+  <header>
+    <h1>Traductor de METAR</h1>
+    <p class="sub">Pega el METAR tal cual (el «Raw METAR» de WeatherWise o el del enlace de abajo) y te lo pongo en castellano. Puedes pegar varios, uno por línea.</p>
+  </header>
+
+  <section class="fila" style="display:grid;gap:10px">
+    <label for="entrada" class="etq">METAR</label>
+    <textarea id="entrada" spellcheck="false" autocapitalize="characters" placeholder="LERS 031930Z 34009KT 310V020 3500 RA SCT015TCU BKN020 11/10 Q1016"></textarea>
+    <div class="fila">
+      <button class="pri" id="traducir">Traducir</button>
+      <button id="borrar">Borrar</button>
+    </div>
+    <div class="fila">
+      <span class="etq">Ejemplos reales:</span>
+      <button class="ej" data-m="LERS 031930Z 34009KT 310V020 3500 RA SCT015TCU BKN020 11/10 Q1016">Reus 3-11</button>
+      <button class="ej" data-m="LEBL 031944Z 08013KT 050V120 9999 SHRA FEW019 SCT021 BKN033 13/10 Q1016 NOSIG">Barcelona 3-11</button>
+      <button class="ej" data-m="LRCK 020730Z 03017KT 6000 -RA SCT004 BKN009 09/09 Q1020">Constanța 2-11</button>
+      <button class="ej" data-m="LEIB 021130Z 12007KT 080V150 CAVOK 21/12 Q1021 NOSIG">Ibiza 2-11</button>
+    </div>
+  </section>
+
+  <section id="salida" style="display:grid;gap:16px" aria-live="polite"></section>
+
+  <section class="ayuda">
+    <h2>Sacar el METAR de un aeropuerto</h2>
+    <div class="fila">
+      <label for="codigo" class="etq">Código</label>
+      <input id="codigo" maxlength="4" value="LEBB" autocapitalize="characters">
+      <a id="enlace" href="https://tgftp.nws.noaa.gov/data/observations/metar/stations/LEBB.TXT" target="_blank" rel="noopener">Abrir el último METAR</a>
+    </div>
+    <p class="nota">Se abre una página con dos líneas: la fecha y el METAR. Copia la segunda y pégala arriba.<br>
+    En Euskadi: <code>LEBB</code> Bilbao · <code>LESO</code> Donostia · <code>LEVT</code> Vitoria. El resto, con los pluviómetros de nuestra app.<br>
+    El TAF no se traduce aquí: es un pronóstico, no una medida.</p>
+  </section>
+</main>
+
+<script>
+// ---------- Traducción (funciones puras) ----------
+const AEROPUERTOS = {
+  LEBB:'Bilbao (Loiu)', LESO:'Donostia (Hondarribia)', LEVT:'Vitoria (Foronda)', LEXJ:'Santander', LEAS:'Asturias',
+  LECO:'A Coruña', LEST:'Santiago', LEVX:'Vigo', LEPP:'Pamplona', LELO:'Logroño', LEBG:'Burgos', LELN:'León',
+  LEVD:'Valladolid', LESA:'Salamanca', LEZG:'Zaragoza', LEDA:'Lleida', LERS:'Reus', LEBL:'Barcelona (El Prat)',
+  LELL:'Sabadell', LEGE:'Girona', LECH:'Castellón', LEVC:'Valencia', LEAL:'Alicante', LELC:'San Javier (Murcia)',
+  LEMI:'Murcia (Corvera)', LEAM:'Almería', LEGR:'Granada', LEMG:'Málaga', LEZL:'Sevilla', LEJR:'Jerez', LEBZ:'Badajoz',
+  LEMD:'Madrid (Barajas)', LEPA:'Palma', LEMH:'Menorca', LEIB:'Ibiza', GCLP:'Gran Canaria', GCXO:'Tenerife Norte',
+  GCTS:'Tenerife Sur', GCRR:'Lanzarote', GCFV:'Fuerteventura', GCLA:'La Palma', GCGM:'La Gomera', GCHI:'El Hierro',
+  LEAB:'Albacete (Los Llanos)', LETO:'Madrid (Torrejón)', LEGT:'Getafe', LERT:'Rota', LEMO:'Morón', LEBA:'Córdoba', LEGA:'Granada (Armilla)',
+  LEHC:'Huesca', LETL:'Teruel', LERL:'Ciudad Real', LERI:'Murcia (Alcantarilla)', LESU:'La Seu d\'Urgell', LESB:'Palma (Son Bonet)', GEML:'Melilla',
+  LFBZ:'Biarritz', LFBP:'Pau', LFBD:'Burdeos', LFBO:'Toulouse', LFMT:'Montpellier', LFML:'Marsella', LFMP:'Perpiñán',
+  LFMK:'Carcassonne', LFBT:'Tarbes-Lourdes', LFTW:'Nimes', LFMV:'Aviñón', LFTH:'Toulon-Hyères', LFMN:'Niza', LFLL:'Lyon',
+  LFPG:'París (Charles de Gaulle)', LFPO:'París (Orly)', LFRS:'Nantes', LFKJ:'Ajaccio (Córcega)', LFKB:'Bastia (Córcega)',
+  LPPT:'Lisboa', LPPR:'Oporto', LPFR:'Faro', LIRF:'Roma (Fiumicino)', LIMC:'Milán (Malpensa)', EGLL:'Londres (Heathrow)', LRCK:'Constanța (Rumanía)', LIRS:'Grosseto (Italia)'
+};
+// Si el aeropuerto no está en la lista, al menos el país (por las dos primeras letras del código).
+const PAISES = {LE:'España',GC:'Canarias',GE:'Ceuta y Melilla',LF:'Francia',LP:'Portugal',LI:'Italia',LR:'Rumanía',LH:'Hungría',
+  LS:'Suiza',LO:'Austria',LK:'Chequia',LZ:'Eslovaquia',LJ:'Eslovenia',LD:'Croacia',LG:'Grecia',LT:'Turquía',LM:'Malta',LB:'Bulgaria',
+  EG:'Reino Unido',EI:'Irlanda',EB:'Bélgica',EH:'Países Bajos',EL:'Luxemburgo',ED:'Alemania',ET:'Alemania',EK:'Dinamarca',
+  EN:'Noruega',ES:'Suecia',EF:'Finlandia',EP:'Polonia',GM:'Marruecos',DA:'Argelia',DT:'Túnez'};
+const RUMBOS = ['norte','nornordeste','nordeste','estenordeste','este','estesudeste','sudeste','sursudeste',
+  'sur','sursudoeste','sudoeste','oestesudoeste','oeste','oestenoroeste','noroeste','nornoroeste'];
+const PUNTOS = {N:'norte',NE:'nordeste',E:'este',SE:'sudeste',S:'sur',SW:'sudoeste',W:'oeste',NW:'noroeste',NDV:'sin variación por direcciones'};
+const DESCR = {MI:'baja, a ras de suelo',PR:'parcial',BC:'en bancos',DR:'levantada por el viento',BL:'en ventisca',
+  SH:'chubasco',TS:'tormenta',FZ:'que se congela al tocar'};
+const PRECIP = {DZ:'llovizna (sirimiri)',RA:'lluvia',SN:'nieve',SG:'cinarra',IC:'cristales de hielo',PL:'hielo granulado',
+  GR:'granizo',GS:'granizo pequeño',UP:'precipitación que la máquina no identifica'};
+const OSCUR = {BR:'neblina',FG:'niebla',FU:'humo',VA:'ceniza volcánica',DU:'polvo',SA:'arena',HZ:'calima',PY:'agua pulverizada'};
+const OTROS = {PO:'remolinos de polvo',SQ:'turbonada (golpe de viento)',FC:'tromba o tornado',SS:'tempestad de arena',DS:'tempestad de polvo'};
+const NUBES = {FEW:'Pocas nubes (1-2 octavos)',SCT:'Nubes dispersas (3-4 octavos)',BKN:'Muy nuboso (5-7 octavos)',OVC:'Cubierto (8 octavos)'};
+const MAR = ['en calma (como un espejo)','rizada','marejadilla','marejada','fuerte marejada','gruesa','muy gruesa','arbolada','montañosa','enorme'];
+
+const coma = (x, d=0) => x.toFixed(d).replace('.', ',');
+const miles = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+const grados = s => (s[0]==='M' ? -1 : 1) * parseInt(s.replace('M',''), 10);
+const rumbo = g => RUMBOS[Math.round(g / 22.5) % 16];
+
+function metros(cientosPies){
+  const m = cientosPies * 30.48;
+  return m < 1000 ? `${Math.round(m/10)*10} m` : `${miles(Math.round(m/50)*50)} m`;
+}
+
+function tiempoPresente(tok){
+  const m = tok.match(/^(\+|-|VC|RE)?(MI|PR|BC|DR|BL|SH|TS|FZ)?((?:DZ|RA|SN|SG|IC|PL|GR|GS|UP)*)(BR|FG|FU|VA|DU|SA|HZ|PY)?(PO|SQ|FC|SS|DS)?$/);
+  if (!m || tok === '' || (!m[2] && !m[3] && !m[4] && !m[5])) return null;
+  const [, pre, des, prec, osc, otr] = m;
+  const precs = (prec.match(/../g) || []).map(p => PRECIP[p]);
+  let partes = [];
+  if (des === 'TS') partes.push(precs.length ? 'tormenta con ' + precs.join(' y ') : pre === 'VC' || pre === 'RE' ? 'tormenta' : 'tormenta (truenos) sin precipitación en el aeropuerto');
+  else if (des === 'SH') partes.push((precs.length ? 'chubasco de ' + precs.join(' y ') : 'chubascos'));
+  else if (des && precs.length) partes.push(precs.join(' y ') + ' ' + DESCR[des]);
+  else if (precs.length) partes.push(precs.join(' y '));
+  if (osc) partes.push(OSCUR[osc] + (des && !precs.length && des !== 'TS' && des !== 'SH' ? ' ' + DESCR[des] : ''));
+  if (otr) partes.push(OTROS[otr]);
+  let txt = partes.join(', ');
+  txt = txt.charAt(0).toUpperCase() + txt.slice(1);
+  const hayAgua = precs.length > 0;
+  if (pre === '-') txt += hayAgua ? ', floja' : '';
+  else if (pre === '+') txt += hayAgua || otr ? ', fuerte' : '';
+  else if (pre === 'VC') txt += ' en las cercanías (a 8-16 km), no encima';
+  else if (pre === 'RE') txt += ' hace poco; ahora ya no';
+  else if (hayAgua) txt += ', moderada';
+  return { txt, pre: pre || '', ts: des === 'TS', agua: hayAgua, prec: prec || '', osc: osc || '' };
+}
+
+function horaLocal(dia, hh, mm, estacion, ahora){
+  let y = ahora.getUTCFullYear(), mes = ahora.getUTCMonth();
+  if (dia > ahora.getUTCDate() + 1) { mes -= 1; if (mes < 0) { mes = 11; y -= 1; } }
+  const t = new Date(Date.UTC(y, mes, dia, hh, mm));
+  const zona = estacion.startsWith('GC') ? 'Atlantic/Canary' : 'Europe/Madrid';
+  const f = new Intl.DateTimeFormat('es-ES', {timeZone: zona, weekday:'long', day:'numeric', month:'long', hour:'2-digit', minute:'2-digit'}).format(t);
+  const min = Math.round((ahora - t) / 60000);
+  return { f, min, zona: zona === 'Atlantic/Canary' ? 'hora de Canarias' : 'hora de España' };
+}
+
+function hace(min){
+  if (min < 0) return '';
+  if (min < 60) return `hace ${min} min`;
+  const h = Math.floor(min/60), r = min % 60;
+  return h < 48 ? `hace ${h} h${r ? ' ' + r + ' min' : ''}` : `hace ${Math.round(h/24)} días`;
+}
+
+function traducir(linea, ahora = new Date()){
+  const toks = linea.trim().toUpperCase().replace(/=+$/, '').split(/\s+/).filter(Boolean);
+  const filas = [];          // {etq, cod, txt, prev}
+  const presente = [];       // tiempo presente (no previsión)
+  const previsto = [];       // tiempo en la tendencia
+  let visM = null, techo = null;
+  let estacion = '', cavok = false, auto = false, nubes = [], tSat = null, prev = false, desconocido = false;
+  const add = (etq, cod, txt, extra={}) => filas.push({etq, cod, txt, prev, ...extra});
+
+  if (toks[0] === 'TAF') return { taf: true, filas: [], linea };
+
+  for (let i = 0; i < toks.length; i++){
+    const t = toks[i];
+    let m;
+    if (t === 'METAR') continue;
+    if (t === 'SPECI') { add('Tipo', t, 'Parte especial: se emite fuera de hora porque el tiempo ha cambiado de golpe'); continue; }
+    if (t === 'COR') { add('Tipo', t, 'Corrección de un parte anterior'); continue; }
+    if (t === 'NIL') { add('Parte', t, 'Parte vacío: el aeropuerto no ha mandado datos', {malo:true}); continue; }
+    if (t === 'AUTO') { auto = true; add('Quién', t, 'Lo ha hecho la máquina sola, sin observador'); continue; }
+    if (t === 'RMK') { add('Notas', toks.slice(i).join(' '), 'Comentarios del aeropuerto (no se traducen)'); break; }
+
+    if (!estacion && /^[A-Z]{4}$/.test(t) && !['CAVOK','NOSIG','TEMPO','BECMG','AUTO'].includes(t)) {
+      estacion = t;
+      add('Dónde', t, AEROPUERTOS[t] || `Aeropuerto ${PAISES[t.slice(0,2)] ? 'de ' + PAISES[t.slice(0,2)] : 'de fuera de Europa'}; su nombre no lo tengo, pero el parte se lee igual`);
+      continue;
+    }
+    if ((m = t.match(/^(\d{2})(\d{2})(\d{2})Z$/))) {
+      const h = horaLocal(+m[1], +m[2], +m[3], estacion, ahora);
+      const viejo = h.min > 90;
+      add('Cuándo', t, `${h.f} (${h.zona}) · ${hace(h.min)}${viejo ? ' — dato viejo' : ''}`, {malo: viejo});
+      continue;
+    }
+    if (t === 'NOSIG') { add('Próximas 2 h', t, 'Sin cambios importantes previstos'); continue; }
+    if (t === 'BECMG' || t === 'TEMPO') {
+      prev = true;
+      add('Próximas 2 h', t, t === 'TEMPO' ? 'A ratos habrá lo que sigue (previsión, no medida):' : 'Cambiará a lo que sigue (previsión, no medida):');
+      continue;
+    }
+    if ((m = t.match(/^(FM|TL|AT)(\d{2})(\d{2})$/))) {
+      const q = {FM:'a partir de las', TL:'hasta las', AT:'a las'}[m[1]];
+      add('Cuándo', t, `${q} ${m[2]}:${m[3]} UTC (en España, +1 h en invierno y +2 h en verano)`); continue;
+    }
+    if ((m = t.match(/^(VRB|\d{3}|\/{3})(\d{2,3}|\/\/)(?:G(\d{2,3}))?(KT|MPS|KMH)$/))) {
+      const f = m[4] === 'KT' ? 1.852 : m[4] === 'MPS' ? 3.6 : 1;
+      if (m[2] === '//') { add('Viento', t, 'La máquina no ha podido medir el viento', {malo:true}); continue; }
+      const v = Math.round(+m[2] * f);
+      let txt;
+      if (+m[2] === 0) txt = 'Calma';
+      else {
+        const dir = m[1] === 'VRB' ? 'de dirección variable' : m[1] === '///' ? 'de dirección sin medir' : `del ${rumbo(+m[1])} (${m[1]}°)`;
+        txt = `${v} km/h ${dir}`;
+        if (m[3]) txt += ` · rachas de ${Math.round(+m[3] * f)} km/h`;
+      }
+      add('Viento', t, txt); continue;
+    }
+    if ((m = t.match(/^(\d{3})V(\d{3})$/))) {
+      add('Viento', t, `La dirección cambia entre el ${rumbo(+m[1])} (${m[1]}°) y el ${rumbo(+m[2])} (${m[2]}°)`); continue;
+    }
+    if (t === 'CAVOK') { cavok = true; add('Visibilidad', t, 'Se ve a 10 km o más, sin nubes por debajo de 1.500 m y sin lluvia'); continue; }
+    if ((m = t.match(/^(\d{4})(NDV|N|NE|E|SE|S|SW|W|NW)?$/))) {
+      const v = +m[1];
+      let txt = v >= 9999 ? '10 km o más' : v === 0 ? 'menos de 50 m' : v < 1000 ? `${v} m` : `${coma(v/1000, v % 1000 ? 1 : 0)} km`;
+      if (m[2] && m[2] !== 'NDV') txt += ` hacia el ${PUNTOS[m[2]]}`;
+      if (!prev) visM = v >= 9999 ? 10000 : v;
+      add('Visibilidad', t, txt, {malo: v < 1500}); continue;
+    }
+    if (t === '////') { add('Visibilidad', t, 'La máquina no ha podido medir la visibilidad', {malo:true}); continue; }
+    if ((m = t.match(/^(M|P)?(\d+)(?:\/(\d+))?SM$/))) {
+      const millas = m[3] ? +m[2] / +m[3] : +m[2];
+      if (!prev) visM = Math.round(millas * 1609);
+      add('Visibilidad', t, `${m[1]==='P'?'más de ':m[1]==='M'?'menos de ':''}${coma(millas * 1.609, 1)} km`); continue;
+    }
+    if (/^R\d{2}[LCR]?\/[PM]?\d{4}(V[PM]?\d{4})?(FT)?[UDN]?$/.test(t)) {
+      add('Pista', t, 'Visibilidad a lo largo de la pista (solo para aviones)'); continue;
+    }
+    if (/^R\d{2}[LCR]?\/(\d{6}|CLRD\d{2}|\/{6})$/.test(t)) { add('Pista', t, 'Estado del firme de la pista (solo para aviones)'); continue; }
+    if (t === 'WS') {
+      const resto = toks.slice(i+1, i+3).join(' ');
+      const n = /^ALL RWY/.test(resto) ? 2 : (/^R\d{2}/.test(toks[i+1]||'') ? 1 : 0);
+      add('Cizalladura', [t, ...toks.slice(i+1, i+1+n)].join(' '), 'Cambio brusco de viento con la altura cerca de la pista', {malo:true});
+      i += n; continue;
+    }
+    if (t === '//') { add('Tiempo', t, 'La máquina no ha podido decir si llueve o no', {malo:true}); (prev ? previsto : presente).push({nada:true}); continue; }
+    if (t === 'NSW') { add('Tiempo', t, 'Se acaba el tiempo significativo (deja de llover)'); continue; }
+    const tp = tiempoPresente(t);
+    if (tp) { add(prev ? 'Tiempo previsto' : 'Tiempo', t, tp.txt, {malo: tp.ts}); (prev ? previsto : presente).push(tp); continue; }
+    if ((m = t.match(/^(\/{3})(\d{3}|\/{3})?(CB|TCU)$/))) {
+      if (!prev) nubes.push(m[3]);
+      add('Nubes', t, (m[3] === 'CB' ? 'CUMULONIMBOS: nube de tormenta' : 'Cúmulos creciendo: pueden pasar a tormenta') + ' · la máquina los ve, pero no mide cuántos' + (m[2] && m[2] !== '///' ? `; base a ${metros(+m[2])}` : ' ni a qué altura'), {malo: m[3] === 'CB'}); continue;
+    }
+    if ((m = t.match(/^(FEW|SCT|BKN|OVC)(\d{3}|\/{3})(CB|TCU|\/{3})?$/))) {
+      let txt = NUBES[m[1]] + (m[2] === '///' ? ', base sin medir' : `, base a ${metros(+m[2])}`);
+      if (m[3] === 'CB') txt += ' · CUMULONIMBOS: nube de tormenta';
+      if (m[3] === 'TCU') txt += ' · cúmulos creciendo: pueden pasar a tormenta';
+      if (m[3] === '///') txt += ' · la máquina no sabe de qué tipo es';
+      if (!prev) nubes.push(m[3] || '');
+      if (!prev && /BKN|OVC/.test(m[1]) && m[2] !== '///') techo = Math.min(techo ?? 999, +m[2]);
+      add('Nubes', t, txt, {malo: m[3] === 'CB'}); continue;
+    }
+    if ((m = t.match(/^VV(\d{3}|\/{3})$/))) {
+      if (!prev) techo = m[1] === '///' ? 0 : Math.min(techo ?? 999, +m[1]);
+      add('Nubes', t, `No se ve el cielo (niebla o nube pegada al suelo)${m[1]==='///' ? '' : `; se ve hacia arriba ${metros(+m[1])}`}`, {malo:true}); continue;
+    }
+    if (t === 'NSC') { add('Nubes', t, 'Ninguna nube que importe (ni bajas ni de tormenta)'); continue; }
+    if (t === 'NCD') { add('Nubes', t, 'La máquina no detecta nubes'); continue; }
+    if (t === 'SKC' || t === 'CLR') { add('Nubes', t, 'Despejado'); continue; }
+    if (/^\/{6}(CB|TCU|\/{3})?$/.test(t)) { add('Nubes', t, 'La máquina no ha podido medir las nubes', {malo:true}); continue; }
+    if ((m = t.match(/^(M?\d{2})\/(M?\d{2}|\/\/)?$/))) {
+      const T = grados(m[1]);
+      if (!m[2] || m[2] === '//') { add('Temperatura', t, `${T} °C · punto de rocío sin medir`); continue; }
+      const Td = grados(m[2]);
+      const hr = Math.round(100 * Math.exp(17.625*Td/(243.04+Td)) / Math.exp(17.625*T/(243.04+T)));
+      const dif = T - Td;
+      tSat = dif;
+      const lect = dif <= 1 ? 'aire saturado: nube baja, niebla o lluvia' : dif <= 3 ? 'muy húmedo' : dif <= 7 ? 'húmedo' : 'aire seco';
+      add('Temperatura', t, `${T} °C · punto de rocío ${Td} °C · humedad ${hr} % (${lect})`); continue;
+    }
+    if ((m = t.match(/^Q(\d{3,4})$/))) { add('Presión', t, `${miles(+m[1])} hPa`); continue; }
+    if ((m = t.match(/^A(\d{4})$/))) { add('Presión', t, `${miles(Math.round(+m[1] / 100 * 33.8639))} hPa`); continue; }
+    if ((m = t.match(/^W(M?\d{2})\/S(\d)$/))) { add('Mar', t, `Agua a ${grados(m[1])} °C · mar ${MAR[+m[2]]}`); continue; }
+    if ((m = t.match(/^W(M?\d{2})\/H(\d{1,3})$/))) { add('Mar', t, `Agua a ${grados(m[1])} °C · olas de ${coma(+m[2]/10, 1)} m`); continue; }
+    desconocido = true;
+    add('Sin traducir', t, 'No sé leer este trozo', {malo:true});
+  }
+
+  return { filas, veredicto: veredicto(presente, previsto, cavok, auto, nubes, tSat), cat: categoria(visM, techo, cavok), estacion, desconocido, linea };
+}
+
+function veredicto(presente, previsto, cavok, auto, nubes, tSat){
+  const ahora = presente.filter(p => !p.nada && p.pre !== 'VC' && p.pre !== 'RE');
+  const cerca = presente.filter(p => p.pre === 'VC');
+  const antes = presente.filter(p => p.pre === 'RE');
+  let v;
+  if (presente.some(p => p.nada)) v = {c:'warn', t:'No se sabe si llueve', d:'La máquina ha puesto // en el tiempo presente. Mira el radar.'};
+  else if (ahora.some(p => p.ts)) v = {c:'storm', t:'Tormenta encima', d:ahora.map(p => p.txt).join(' · ')};
+  else if (ahora.some(p => p.agua)) {
+    const solo = ahora.filter(p => p.agua);
+    const sirimiri = solo.every(p => /^(DZ)+$/.test(p.prec));
+    const nieve = solo.some(p => /SN|SG|PL/.test(p.prec));
+    const granizo = solo.some(p => /GR|GS/.test(p.prec));
+    const t = granizo ? 'Graniza' : nieve ? 'Nieva' : sirimiri ? 'Sirimiri' : 'Llueve';
+    const fuerza = solo.some(p => p.pre === '+') ? ' fuerte' : solo.every(p => p.pre === '-') ? ' flojo' : '';
+    v = {c: sirimiri ? 'sir' : 'rain', t: t + (sirimiri ? '' : fuerza), d: solo.map(p => p.txt).join(' · ')};
+  }
+  else if (cerca.some(p => p.ts)) v = {c:'storm', t:'Tormenta cerca, a 8-16 km', d:'No está encima del aeropuerto, pero ya está al alcance del rayo.'};
+  else if (cerca.length) v = {c:'warn', t:'No llueve encima, pero hay chubascos cerca', d:'A 8-16 km del aeropuerto.'};
+  else if (antes.length) v = {c:'warn', t:'Llovió hace poco; ahora no', d:antes.map(p => p.txt).join(' · ')};
+  else {
+    const niebla = ahora.filter(p => p.osc).map(p => p.txt);
+    v = {c:'dry', t:'No llueve', d: cavok ? 'CAVOK: sin lluvia y buena visibilidad.' : niebla.length ? niebla.join(' · ') : 'No hay ningún código de lluvia en el parte.'};
+    if (auto && !cavok) v.d += ' Ojo: estación automática; algún fenómeno se le puede escapar.';
+  }
+  const extra = [];
+  if (nubes.includes('CB') && !/Tormenta/.test(v.t)) extra.push('Hay cumulonimbos: nubes de tormenta cerca.');
+  else if (nubes.includes('TCU') && !/Tormenta/.test(v.t)) extra.push('Hay cúmulos creciendo.');
+  if (tSat !== null && tSat <= 1 && v.c === 'dry') extra.push('Temperatura y rocío casi iguales: aire saturado.');
+  if (previsto.some(p => p.ts)) extra.push('Prevé tormenta en las próximas 2 h.');
+  else if (previsto.some(p => p.agua)) extra.push('Prevé lluvia en las próximas 2 h.');
+  if (extra.length) v.d = v.d.replace(/\.?$/, '. ') + extra.join(' ');
+  return v;
+}
+
+// La clase de vuelo que pinta WeatherWise (VFR verde, MVFR azul, IFR rojo, LIFR morado).
+// Techo = la capa BKN, OVC o VV más baja. Manda la peor de las dos cosas (techo o visibilidad).
+function categoria(visM, techo, cavok){
+  if (cavok) { visM = 10000; techo = null; }
+  if (visM === null && techo === null) return null;
+  const porTecho = techo === null ? 0 : techo < 5 ? 3 : techo < 10 ? 2 : techo <= 30 ? 1 : 0;
+  const porVis = visM === null ? 0 : visM < 1609 ? 3 : visM < 4828 ? 2 : visM <= 8047 ? 1 : 0;
+  const n = Math.max(porTecho, porVis);
+  const cod = ['VFR','MVFR','IFR','LIFR'][n];
+  const regla = [
+    'Techo por encima de 900 m y se ve a más de 8 km',
+    'Techo entre 300 y 900 m, o se ve entre 4,8 y 8 km',
+    'Techo entre 150 y 300 m, o se ve entre 1,6 y 4,8 km',
+    'Techo por debajo de 150 m, o se ve a menos de 1,6 km'][n];
+  const aqui = `Aquí: ${techo === null ? 'sin techo (ninguna capa cubre más de la mitad del cielo)' : `techo a ${metros(techo)}`}, ${visM === null ? 'visibilidad sin medir' : visM >= 10000 ? 'se ve a 10 km o más' : `se ve a ${visM < 1000 ? visM + ' m' : coma(visM/1000, 1) + ' km'}`}.`;
+  return {cod, c: cod.toLowerCase(), regla, aqui};
+}
+
+function separar(texto){
+  const lineas = texto.replace(/=/g, '\n').split(/\n+/).map(s => s.trim()).filter(Boolean)
+    .filter(s => !/^\d{4}\/\d{2}\/\d{2}\s+\d{2}:\d{2}$/.test(s));
+  const out = [];
+  for (const l of lineas) {
+    if (out.length && !/\b\d{6}Z\b/.test(l) && !/^(METAR|SPECI|TAF)\b/.test(l)) out[out.length-1] += ' ' + l;
+    else out.push(l);
+  }
+  return out;
+}
+
+// ---------- Pantalla ----------
+if (typeof document !== 'undefined') {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const COLOR = {storm:'var(--storm)', rain:'var(--rain)', sir:'var(--sir)', dry:'var(--dry)', warn:'var(--warn)'};
+
+  function pintar(){
+    const texto = $('entrada').value;
+    try { localStorage.setItem('metar.ultimo', texto); } catch(e) {}
+    const partes = separar(texto);
+    if (!partes.length) { $('salida').innerHTML = '<p class="nota">Pega un METAR arriba o pulsa un ejemplo.</p>'; return; }
+    $('salida').innerHTML = partes.map(l => {
+      const r = traducir(l);
+      if (r.taf) return `<article class="tarjeta"><div class="veredicto" style="--c:var(--warn)"><b>Esto es un TAF</b><span>Es el pronóstico del aeropuerto, no una medida. Aquí solo se traduce el METAR.</span></div><div class="crudo">${esc(l)}</div></article>`;
+      const v = r.veredicto;
+      const filas = r.filas.map(f => `<dt${f.prev ? ' class="p"' : ''}>${esc(f.etq)}</dt><dd class="${f.prev ? 'p' : ''}${f.malo ? ' malo' : ''}"><code>${esc(f.cod)}</code>${esc(f.txt)}</dd>`).join('');
+      return `<article class="tarjeta">
+        <div class="veredicto" style="--c:${COLOR[v.c]}"><b>${esc(v.t)}</b><span>${esc(v.d)}</span></div>
+        ${r.cat ? `<div class="cat" style="--c:var(--${r.cat.c})"><b>${r.cat.cod}</b><span>${esc(r.cat.regla)}. ${esc(r.cat.aqui)}</span><span class="nota">Es el color de los pilotos: solo mira lo bajas que van las nubes y cuánto se ve. No dice si llueve ni si hay tormenta.</span></div>` : ''}
+        <div class="crudo">${esc(l)}</div>
+        <dl>${filas}</dl></article>`;
+    }).join('');
+  }
+
+  $('traducir').addEventListener('click', pintar);
+  $('entrada').addEventListener('input', pintar);
+  $('borrar').addEventListener('click', () => { $('entrada').value = ''; pintar(); $('entrada').focus(); });
+  document.querySelectorAll('.ej').forEach(b => b.addEventListener('click', () => { $('entrada').value = b.dataset.m; pintar(); }));
+  $('codigo').addEventListener('input', e => {
+    const c = e.target.value.toUpperCase().replace(/[^A-Z]/g, '');
+    e.target.value = c;
+    $('enlace').href = `https://tgftp.nws.noaa.gov/data/observations/metar/stations/${c || 'LEBB'}.TXT`;
+    $('enlace').textContent = c.length === 4 ? `Abrir el último METAR de ${c}` : 'Abrir el último METAR';
+  });
+
+  let guardado = '';
+  try { guardado = localStorage.getItem('metar.ultimo') || ''; } catch(e) {}
+  $('entrada').value = guardado || document.querySelector('.ej').dataset.m;
+  pintar();
+}
+</script>
+</body>
+</html>

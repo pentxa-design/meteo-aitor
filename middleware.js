@@ -150,5 +150,5 @@ export const config = {
   // Y /estaciones (27-09-2026, suyo): es lo único que sigue pidiendo el
   // Centro Operativo desde su propio dominio. Con el candado encendido se
   // quedaría sin estaciones medidas; con el candado apagado no cambia nada.
-  matcher: ['/((?!sw\\.js|manifest\\.webmanifest|icons/|vendor/|api/|_next/|estaciones).*)'],
+  matcher: ['/((?!sw\\.js|manifest\\.webmanifest|icons/|vendor/|api/|_next/|estaciones|metar\\.html).*)'],
 };
