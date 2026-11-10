@@ -11,7 +11,7 @@
 'use strict';
 
 /* Fecha de compilación — la sustituye deploy.sh en cada publicación. */
-const BUILD = '2026.11.07-1449';
+const BUILD = '2026.11.10-0900';
 
 /* ---------- 1. Constantes y estado ---------- */
 
