@@ -221,7 +221,7 @@ function traducir(linea, ahora = new Date()){
     if (t === 'NOSIG') { add('Próximas 2 h', t, 'Sin cambios importantes previstos'); continue; }
     if (t === 'BECMG' || t === 'TEMPO') {
       prev = true;
-      add('Próximas 2 h', t, t === 'TEMPO' ? 'A ratos habrá lo que sigue (previsión, no medida):' : 'Cambiará a lo que sigue (previsión, no medida):');
+      add('Próximas 2 h', t, t === 'TEMPO' ? 'Previsión, no medida: a ratos, en las próximas 2 h, puede haber esto ↓' : 'Previsión, no medida: en las próximas 2 h pasará a esto ↓');
       continue;
     }
     if ((m = t.match(/^(FM|TL|AT)(\d{2})(\d{2})$/))) {
@@ -392,7 +392,7 @@ if (typeof document !== 'undefined') {
       const r = traducir(l);
       if (r.taf) return `<article class="tarjeta"><div class="veredicto" style="--c:var(--warn)"><b>Esto es un TAF</b><span>Es el pronóstico del aeropuerto, no una medida. Aquí solo se traduce el METAR.</span></div><div class="crudo">${esc(l)}</div></article>`;
       const v = r.veredicto;
-      const filas = r.filas.map(f => `<dt${f.prev ? ' class="p"' : ''}>${esc(f.etq)}</dt><dd class="${f.prev ? 'p' : ''}${f.malo ? ' malo' : ''}"><code>${esc(f.cod)}</code>${esc(f.txt)}</dd>`).join('');
+      const filas = r.filas.map(f => `<dt${f.prev ? ' class="p"' : ''}>${f.prev && f.cod !== 'TEMPO' && f.cod !== 'BECMG' ? '↳ ' : ''}${esc(f.etq)}</dt><dd class="${f.prev ? 'p' : ''}${f.malo ? ' malo' : ''}"><code>${esc(f.cod)}</code>${esc(f.txt)}</dd>`).join('');
       return `<article class="tarjeta">
         <div class="veredicto" style="--c:${COLOR[v.c]}"><b>${esc(v.t)}</b><span>${esc(v.d)}</span></div>
         ${r.cat ? `<div class="cat" style="--c:var(--${r.cat.c})"><b>${r.cat.cod}</b><span>${esc(r.cat.regla)}. ${esc(r.cat.aqui)}</span><span class="nota">Es el color de los pilotos: solo mira lo bajas que van las nubes y cuánto se ve. No dice si llueve ni si hay tormenta.</span></div>` : ''}
