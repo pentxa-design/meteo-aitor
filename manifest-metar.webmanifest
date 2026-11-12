@@ -1,0 +1,15 @@
+{
+  "id": "./metar.html",
+  "name": "Traductor de METAR",
+  "short_name": "METAR",
+  "start_url": "./metar.html",
+  "scope": "./metar",
+  "display": "standalone",
+  "background_color": "#0f141c",
+  "theme_color": "#0f141c",
+  "lang": "es",
+  "icons": [
+    { "src": "icons/metar-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/metar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
