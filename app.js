@@ -11,7 +11,7 @@
 'use strict';
 
 /* Fecha de compilación — la sustituye deploy.sh en cada publicación. */
-const BUILD = '2026.12.20-2148';
+const BUILD = '2026.12.20-2157';
 
 /* ---------- 1. Constantes y estado ---------- */
 
@@ -13417,6 +13417,15 @@ function rumboA(desde, hasta) {
 }
 
 /** Hora corta de una marca ISO, para saber si la imagen es de ahora. */
+/* 20-12-2026, suyo de noche: «¿estas cámaras no actualizan?». Windy enseña la
+   ÚLTIMA imagen que recibió: las de Zumaia llevaban paradas desde el 19 a las
+   17:11 y la de Getaria desde las 12:43, y salían igual que una de ahora. Más de
+   3 h: se dice en ámbar que es vieja (de noche muchas dejan de mandar). */
+function camaraVieja(iso) {
+  const h = (Date.now() - new Date(iso)) / 3600e3;
+  return h > 3 ? ` · <b style="color:var(--warn,#f59e0b)">⚠ imagen de hace ${h < 48 ? Math.round(h) + ' h' : Math.round(h / 24) + ' días'}, no es de ahora</b>` : '';
+}
+
 function horaCorta(iso) {
   const d = new Date(iso);
   if (isNaN(d)) return '';
@@ -13806,7 +13815,7 @@ function pintarCams(fuente) {
               <span class="cam__q">${esc(c.que)}</span>
               <span class="cam__d">a ${c.km} km${c.rumbo ? ` al ${c.rumbo}` : ''} · ${
                 c.tipo === 'iframe' ? 'en directo'
-                : c.tipo === 'windy' ? (c.visto ? 'Windy · ' + horaCorta(c.visto) : 'Windy')
+                : c.tipo === 'windy' ? (c.visto ? 'Windy · ' + horaCorta(c.visto) + camaraVieja(c.visto) : 'Windy')
                 : 'imagen'}</span>
             </div>
             <div class="cam__bs">

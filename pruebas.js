@@ -2054,7 +2054,7 @@ grupo('rayoEnHoras: el rayo de un grupo de horas, el mismo para 10 días, el Cen
      r && r.horas.length === 2 && r.horas[0] === '2026-10-04T14:00' && r.quien.join() === 'ECMWF 9 km' && r.peor.porPareja && r.peor.cape === 740, JSON.stringify(r));
   ok('   y ni el Automático (1000/1) ni AROME con la tapa de ICON dan rayo', R.rayoEnHoras(H, [0]) === null && R.rayoEnHoras(H, [2]) === null);
   ok('   el Centro Operativo usa esta misma función (una copia)',
-     /function rayoDe\(d, idx\) \{ return ReglasTiempo\.rayoEnHoras\(d\.hourly, idx\); \}/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'centro-operativo', 'js', 'weather.js'), 'utf8')));
+     /function rayoDe\(d, idx\) \{ return ReglasTiempo\.rayoEnHoras\(d\.hourly, idx, \{ rayoCerca: rayoCercaAhora \}\); \}/.test(require('fs').readFileSync(require('path').join(__dirname, '..', 'centro-operativo', 'js', 'weather.js'), 'utf8')));
 }
 
 grupo('La cabecera de Mis estaciones cuenta TORMENTA de otro modelo, no CAPE sin tapa (04-10-2026)');
@@ -15331,6 +15331,15 @@ grupo('La capa «Nubes» como Windy también en Claro (27-10-2026, «solo pintá
     const av = await f(resp(ahora, { averia: true }))({ pde: 2136 });
     ok('   con el sensor en avería, la ola no se da', av && av.ola === null);
   })());
+}
+
+// Cámara de Windy parada: se dice que la imagen es vieja (20-12-2026, Zumaia parada desde el 19).
+{
+  const f = new Function(sacar('function camaraVieja(') + '\nreturn camaraVieja;')();
+  ok('cámara de Windy con imagen de hace 29 h dice «no es de ahora»; una de hace 20 min no dice nada',
+     /hace 29 h, no es de ahora/.test(f(new Date(Date.now() - 29 * 3600e3).toISOString()))
+     && f(new Date(Date.now() - 20 * 60e3).toISOString()) === ''
+     && /horaCorta\(c\.visto\) \+ camaraVieja\(c\.visto\)/.test(src));
 }
 
 Promise.all(globalThis.__pendientes || []).then(() => {
