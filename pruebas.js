@@ -1737,6 +1737,7 @@ eval(sacarConst('listar')); eval(sacarConst('MODELOS_TORMENTA'));   // la nota d
 eval(sacar('function palabraDeLaVentana('));
 eval(sacar('function otrosVenTxt('));
 eval(sacar('function rayoRojoDelParte('));   // rojo con código, ámbar con la pareja sola (04-10-2026)
+eval(sacar('function rayoCercaDe('));   // y el código, solo con rayo medido cerca (20-12-2026)
 eval(sacar('function renderParte() {'));
 
 const P = (n, lat, lon) => ({ name: n, lat, lon });
@@ -2086,10 +2087,11 @@ grupo('El rayo MEDIDO veta las horas, no solo la caja de arriba (03-10-2026, 22:
      verde. Durango, con 54, la franja «Sin riesgo eléctrico». Se pasan por
      las funciones DE VERDAD. */
   const S0 = { place: S.place, rayos: S.rayos, rayosTorres: S.rayosTorres };
-  const fn = new Function('S', 'deEsteSitio', 'key', 'has', 'kmTxt', 'RAYO_ENCIMA', 'RAYO_VIGENTE', 'RAYOS_TORRES_CADA',
-    sacar('function rayoMedidoVeta(') + '\n' + sacar('function vetarPorRayo(') + '\nreturn { rayoMedidoVeta, vetarPorRayo };');
-  const { vetarPorRayo: vetar, rayoMedidoVeta: rmv } = fn(S, globalThis.deEsteSitio, globalThis.key, globalThis.has,
-    v => String(v).replace('.', ','), 15, 90 * 60e3, 30 * 60e3);
+  const fn = new Function('S', 'deEsteSitio', 'key', 'has', 'kmTxt', 'RAYO_ENCIMA', 'RAYO_VIGENTE', 'RAYOS_TORRES_CADA', 'ReglasTiempo', 'RAYO_CERCA', 'wmoText',
+    sacar('function rayoMedidoVeta(') + '\n' + sacar('function rayoCercaDe(') + '\n' + sacar('function rebajarCodigoSinRayo(')
+    + '\n' + sacar('function vetarPorRayo(') + '\nreturn { rayoMedidoVeta, vetarPorRayo, rebajarCodigoSinRayo };');
+  const { vetarPorRayo: vetar, rayoMedidoVeta: rmv, rebajarCodigoSinRayo: rebajar } = fn(S, globalThis.deEsteSitio, globalThis.key, globalThis.has,
+    v => String(v).replace('.', ','), 15, 90 * 60e3, 30 * 60e3, globalThis.ReglasTiempo, 30, c => (c === 95 ? 'Tormenta' : String(c)));
   const ahora = Date.now();
   const enPunto = t => { const d = new Date(t); d.setMinutes(0, 0, 0); return d; };
   const horas = () => [0, 1, 3].map(k => ({ date: enPunto(ahora + k * 3600e3), st: k ? 'go' : 'warn',
@@ -2126,6 +2128,37 @@ grupo('El rayo MEDIDO veta las horas, no solo la caja de arriba (03-10-2026, 22:
   const caminos = (src.match(/Object\.assign\(h, assess\(/g) || []).length;
   ok('las horas se evalúan por UN solo camino (evaluarHoras), que lleva el veto del rayo medido',
      caminos === 1 && /function evaluarHoras\(hrs, place\) \{\n  for \(const h of hrs\) Object\.assign\(h, assess\(/.test(src), `caminos: ${caminos}`);
+  /* EL CÓDIGO DE TORMENTA SIN RAYO MEDIDO VA EN ÁMBAR (20-12-2026, decisión
+     suya). Bermeo ese día: ECMWF 9 km con código de tormenta y CAPE 20, y
+     AEMET sin rayos a menos de 30 km en la última hora y media. */
+  {
+    const conCodigo = () => ({ date: enPunto(ahora + 3 * 3600e3), code: 95, st: 'no',
+      reasons: [{ s: 'no', porCodigo: true, txt: 'Tormenta prevista (Tormenta) — riesgo eléctrico' }, { s: 'warn', txt: 'Racha 85 km/h' }] });
+    const marco = (min, n, km) => ({ hasta: new Date(ahora - min * 60e3).toISOString(), n, km });
+    S.rayos = null;
+    const savedAntes = S.saved;
+    S.saved = [BERMEO, DURANGO];
+    S.rayosTorres = { t: ahora, d: { tocadas: [] } };
+    const h1 = vetar([conCodigo()], BERMEO)[0];
+    ok('Bermeo 20-12: código de tormenta de un modelo y AEMET sin rayos a 30 km → ÁMBAR «puede tronar», no rojo',
+       h1.st === 'warn' && h1.reasons[0].s === 'warn' && /puede tronar/.test(h1.reasons[0].txt), JSON.stringify(h1));
+    S.rayosTorres = { t: ahora, d: { tocadas: [{ t: BERMEO, marcosCerca: [marco(40, 3, 21.4)] }] } };
+    vetar([h1], BERMEO);
+    ok('   y si AEMET mide 3 rayos a 21 km hace 40 min, la misma hora vuelve a ROJO y lo dice',
+       h1.st === 'no' && h1.reasons[0].s === 'no' && /AEMET ha medido 3 rayos a menos de 30 km, el más cercano a 21,4 km/.test(h1.reasons[0].txt), JSON.stringify(h1));
+    S.rayosTorres = { t: ahora, d: { tocadas: [{ t: BERMEO, marcosCerca: [marco(150, 45, 1.6)] }] } };
+    ok('   los 45 rayos de las 04:00 no sirven por la noche: pasada hora y media, ámbar', vetar([conCodigo()], BERMEO)[0].st === 'warn');
+    S.rayosTorres = null;
+    const h4 = vetar([conCodigo()], BERMEO)[0];
+    ok('   si no se ha podido mirar los rayos, se queda en ROJO y lo dice: «no lo sé» no es «no hay»',
+       h4.st === 'no' && /no he podido mirar los rayos/.test(h4.reasons[0].txt), JSON.stringify(h4));
+    S.rayosTorres = { t: ahora, d: { tocadas: [] } };
+    const h5 = vetar([{ ...conCodigo(), reasons: [...conCodigo().reasons, { s: 'no', txt: 'Racha 107 km/h' }] }], BERMEO)[0];
+    ok('   si además hay otro motivo rojo (racha), la hora sigue en rojo aunque el código baje', h5.st === 'no' && h5.reasons[0].s === 'warn');
+    const ext = rebajar({ ...conCodigo() }, { lat: 40, lon: -4 });
+    ok('   un sitio que no es de los guardados y sin mapa de rayos: rojo, sin inventarse que no hay', ext.st === 'no');
+    S.saved = savedAntes;
+  }
   S.place = S0.place; S.rayos = S0.rayos; S.rayosTorres = S0.rayosTorres;
   /* Lo leído hace 50 min sigue vetando lo que cayó hace 30: la lectura no
      caduca, la descarga sí (03-10-2026). */
@@ -2390,6 +2423,17 @@ ok('y se avisa arriba', /ha cambiado 1 torre/.test(pintado['#parteHint'] || ''),
   ok('y la pareja sola sale en ámbar «PUEDE TRONAR», no en rojo «RAYO» (04-10-2026, «¿casi 12 horas de aviso de tormenta? no puede ser»)',
      rayoRojoDelParte({ salta: true, codigo: null }) === false && rayoRojoDelParte({ salta: true, porCodigo: true }) === true
      && rayoRojoDelParte({ salta: true, codigo: { quien: 'ICON' } }) === true && !/tormenta \(código/.test(hint), hint);
+{
+  const S0r = S.rayos, S0t = S.rayosTorres, S0s = S.saved, B = { name: 'BI BERMEO', lat: 43.4209, lon: -2.7215 };
+  S.rayos = null; S.saved = [B]; S.rayosTorres = { t: Date.now(), d: { tocadas: [] } };
+  ok('el parte: ECMWF da código de tormenta en Bermeo pero AEMET no mide rayos a 30 km → NO es «RAYO» en rojo (20-12-2026)',
+     rayoRojoDelParte({ salta: true, codigo: { quien: 'ECMWF 9 km' } }, B) === false);
+  S.rayosTorres = { t: Date.now(), d: { tocadas: [{ t: B, marcosCerca: [{ hasta: new Date(Date.now() - 30 * 60e3).toISOString(), n: 2, km: 12 }] }] } };
+  ok('   y con 2 rayos medidos a 12 km hace media hora, sí', rayoRojoDelParte({ salta: true, codigo: { quien: 'ECMWF 9 km' } }, B) === true);
+  S.rayosTorres = null;
+  ok('   y sin poder mirar los rayos, rojo (no lo sé no es no hay)', rayoRojoDelParte({ salta: true, codigo: { quien: 'ECMWF 9 km' } }, B) === true);
+  S.rayos = S0r; S.rayosTorres = S0t; S.saved = S0s;
+}
   ok('y cada nombre lleva a su tarjeta (data-ir con la clave del sitio)',
      hint.includes(`data-ir="${k(sitios[0])}"`) && hint.includes(`data-ir="${k(sitios[2])}"`), hint);
   ok('los que no saltan no se nombran ahí', !hint.includes(sitios[3].name) && !hint.includes(sitios[4].name), hint);
@@ -7063,7 +7107,7 @@ grupo('«Me pasan a las 2 de la mañana: Arbaiza» — el viaje entra en la resp
   {
     const sueltas = [];
     src.split('\n').forEach((l, i) => {
-      if (/wmoText\(\s*[a-zA-Z]+\.code\s*\)/.test(l) && !/Tormenta prevista|Sirimiri \(/.test(l)) sueltas.push(`${i + 1}: ${l.trim().slice(0, 70)}`);
+      if (/wmoText\(\s*[a-zA-Z]+\.code\s*\)/.test(l) && !/Tormenta prevista|Sirimiri \(|Un modelo da tormenta \(/.test(l)) sueltas.push(`${i + 1}: ${l.trim().slice(0, 70)}`);
     });
     ok('ninguna PALABRA del cielo sale del código suelto: también pasa por la puerta (Bilbao 22:00, «Llovizna intensa» con 28,7 mm/h)',
        sueltas.length === 0, sueltas.join(' · '));
@@ -8390,7 +8434,7 @@ grupo('La altura de la nube, por el camino de verdad (01-09-2026)');
   }
   for (const f of ['function windAt', 'function nivelesDe', 'function gustAt',
                    'function techoDe', 'function alphaDe', 'function diaDeLaHora', 'function buildHours',
-                   'function loQueMideLaNube', 'function rayoMedidoVeta', 'function vetarPorRayo', 'function evaluarHoras']) {
+                   'function loQueMideLaNube', 'function rayoMedidoVeta', 'function rayoCercaDe', 'function rebajarCodigoSinRayo', 'function vetarPorRayo', 'function evaluarHoras']) {
     try { eval(sacar(f)); } catch { /* el que no exista, se ignora */ }
   }
 
@@ -13103,7 +13147,7 @@ grupo('ESTO NO SE TOCA: las reglas ya decididas siguen guardadas');
   ok('y no inventa rumbo, máxima ni agua: cada trozo sale solo si la boya lo trae',
      /has\(r\.max\) \? ` · máxima/.test(A) && /has\(r\.dir\) && rumboLargo\(r\.dir\) \? ` · del/.test(A)
      && /has\(r\.agua\) \? ` · agua/.test(A)
-     && /Medido de verdad · <b>\$\{esc\(r\.nombre\)\}<\/b> \(EuskOOS, /.test(A));
+     && /Medido de verdad · <b>\$\{esc\(r\.nombre\)\}<\/b> \(\$\{esc\(r\.red \|\| 'EuskOOS'\)\}, /.test(A));
 }
 
 
@@ -15249,6 +15293,44 @@ grupo('La capa «Nubes» como Windy también en Claro (27-10-2026, «solo pintá
   ok('METAR con BR: titular «Neblina»', v('METAR LEBB 071830Z 18003KT 3000 BR FEW005 08/07 Q1036').t === 'Neblina');
   ok('   rocío = temperatura y viento flojo: avisa riesgo de niebla', /Riesgo de niebla/.test(v('METAR LEBB 071830Z 18004KT 9999 FEW020 08/08 Q1036').d));
   ok('   con 28 km/h de viento NO dice riesgo de niebla', !/Riesgo de niebla/.test(v('METAR LEBB 071830Z 18015KT 9999 FEW020 08/08 Q1036').d));
+}
+
+// Euskalmet: si no contesta a la primera, se le pregunta otra vez (20-12-2026,
+// Bermeo y Sollube con «Euskalmet no contesta ahora» por un tropiezo suelto).
+{
+  const f = new Function('fetch', sacar('async function euskalmetConReintento(') + '\nreturn euskalmetConReintento;');
+  const resp = cuerpo => ({ ok: true, clone() { return this; }, json: async () => cuerpo });
+  (globalThis.__pendientes ??= []).push((async () => {
+    let n = 0;
+    const r1 = await f(async () => (++n === 1 ? resp({ ok: false, reason: 'no he podido leer ninguna' }) : resp({ ok: true, puntos: [1] })))('/x', 1);
+    ok('Euskalmet con ok:false a la primera: se pregunta otra vez y sale la buena', n === 2 && (await r1.json()).ok === true);
+    let m = 0;
+    await f(async () => { m++; return resp({ ok: true, puntos: [] }); })('/x', 1);
+    ok('   si contesta bien a la primera, NO se pregunta dos veces (ojo con Vercel)', m === 1);
+    let k = 0;
+    const r3 = await f(async () => { if (++k === 1) throw new Error('sin red'); return resp({ ok: true }); })('/x', 1);
+    ok('   si la red falla a la primera, también se reintenta', k === 2 && (await r3.json()).ok === true);
+  })());
+}
+
+// La boya Bilbao-Vizcaya de Puertos del Estado en la pestaña Mar (20-12-2026, pedido suyo).
+{
+  const f = new Function('fetch', sacar('async function leerBoyaPde(') + '\nreturn leerBoyaPde;');
+  const resp = (fecha, extra = {}) => async () => ({ ok: true, json: async () => ({ fecha, datos: [
+    { nombreColumna: 'hm0', valor: '891', factor: 100, averia: false, ...extra },
+    { nombreColumna: 'tp', valor: '1426', factor: 100, averia: false },
+    { nombreColumna: 'dmd', valor: '297', factor: 1, averia: false },
+    { nombreColumna: 'hmax', valor: null, factor: 100, averia: false }] }) });
+  const ahora = new Date(Date.now() - 40 * 60e3).toISOString().slice(0, 13).replace('T', ' ') + ':00:00.0';
+  const vieja = new Date(Date.now() - 9 * 3600e3).toISOString().slice(0, 13).replace('T', ' ') + ':00:00.0';
+  (globalThis.__pendientes ??= []).push((async () => {
+    const r = await f(resp(ahora))({ pde: 2136 });
+    ok('boya Bilbao-Vizcaya: «891» con factor 100 son 8,91 m, pico 14,26 s, del 297°, y sin máxima no se inventa',
+       r && Math.abs(r.ola - 8.91) < 1e-9 && Math.abs(r.periodo - 14.26) < 1e-9 && r.dir === 297 && r.max === null, JSON.stringify(r));
+    ok('   una lectura de hace 9 horas NO sale como si fuera de ahora', (await f(resp(vieja))({ pde: 2136 })) === null);
+    const av = await f(resp(ahora, { averia: true }))({ pde: 2136 });
+    ok('   con el sensor en avería, la ola no se da', av && av.ola === null);
+  })());
 }
 
 Promise.all(globalThis.__pendientes || []).then(() => {

@@ -641,7 +641,7 @@ const ReglasTiempo = (() => {
       /* `marcosEncima`: cada hora con descargas a menos de RAYO_ENCIMA de esa
          torre, con su `hasta`. Hace falta para el VETO de cada una en Mis
          estaciones y Avisos, no solo en la ficha abierta (03-10-2026). */
-      const porTorre = torres.map(t => ({ t, n: 0, encima: 0, masCerca: null, cuando: null, marcosEncima: [] }));
+      const porTorre = torres.map(t => ({ t, n: 0, encima: 0, masCerca: null, cuando: null, marcosEncima: [], marcosCerca: [] }));
 
       for (const m of marcos) {
         const d = await this.leer(amb, m, caja, cat);
@@ -651,6 +651,11 @@ const ReglasTiempo = (() => {
             const km = kmEntre(fila.t, x);
             if (km > radio) continue;
             fila.n++;
+            /* Cada hora con descargas en el radio (30 km): con esto se decide
+               si el código de tormenta de un modelo va en rojo (20-12-2026). */
+            const uc = fila.marcosCerca[fila.marcosCerca.length - 1];
+            if (uc?.hasta === m.hasta) { uc.n++; uc.km = Math.min(uc.km, km); }
+            else fila.marcosCerca.push({ desde: m.desde, hasta: m.hasta, n: 1, km });
             if (km <= RAYO_ENCIMA) {
               fila.encima++;
               const ult = fila.marcosEncima[fila.marcosEncima.length - 1];
@@ -787,7 +792,29 @@ const ReglasTiempo = (() => {
      se calla: se dice «puede tronar», en ámbar, como decidió él el 24-08
      («el rojo, solo tormenta en curso»). `horasCodigo` son las horas con
      código de tormenta de algún modelo: esas son las rojas. */
-  function rayoEnHoras(H, idx) {
+  /* ── EL CÓDIGO DE TORMENTA, EN ROJO SOLO CON RAYO MEDIDO (20-12-2026) ──
+     Decisión suya, 20-12-2026, en Bermeo: «esta mañana a la 1 de la tarde
+     ponía tormentas. Ahora está poniendo tormentas. Aquí no hay tormentas.
+     Lluvia sí, pero tormenta no». MEDIDO ese día con los mapas de AEMET a
+     menos de 30 km: 83 descargas de 03:00 a 06:00 (las que oyó él) y luego
+     sueltas y lejos —1 a 23 km a la 13:00—, mientras ECMWF 9 km ponía su
+     código de tormenta en 9 horas con CAPE de 20 a 180 J/kg. Elegido por él:
+     **rojo solo si un modelo da código de tormenta Y AEMET ha medido rayos a
+     menos de RAYO_CERCA km en los últimos RAYO_VIGENTE minutos**. Sin rayo
+     medido, ámbar «puede tronar». Y si no se ha podido mirar (sin mapa de
+     rayos), se queda en rojo y se dice: «no lo sé» no vale como «no hay».
+     `marcos`: [{hasta, n, km}] con las descargas a menos de RAYO_CERCA.
+     Devuelve {n, km, hasta} si hay alguna vigente, o null si no hay. */
+  function rayoCercaReciente(marcos, ahora = Date.now()) {
+    const vig = (marcos || []).filter(m => m?.n > 0 && ahora - new Date(m.hasta).getTime() <= RAYO_VIGENTE);
+    if (!vig.length) return null;
+    return { n: vig.reduce((a, m) => a + m.n, 0), km: Math.min(...vig.map(m => m.km)),
+             hasta: vig.map(m => m.hasta).sort().pop() };
+  }
+
+  /* `rayoCerca`: lo que devuelve `rayoCercaReciente` (null = medido y no hay),
+     o `undefined` si no se ha podido mirar. Con null, el código va en ámbar. */
+  function rayoEnHoras(H, idx, { rayoCerca } = {}) {
     if (!H?.time || !idx?.length) return null;
     const horas = [], quien = new Set(), horasCodigo = [], quienCodigo = new Set();
     let peor = null;
@@ -806,7 +833,8 @@ const ReglasTiempo = (() => {
       if (aquiCodigo) horasCodigo.push(H.time[i]);
     }
     return horas.length ? { horas, quien: [...quien], peor, horasCodigo, quienCodigo: [...quienCodigo],
-                            rojo: horasCodigo.length > 0 } : null;
+                            rojo: horasCodigo.length > 0 && rayoCerca !== null,
+                            codigoSinRayo: horasCodigo.length > 0 && rayoCerca === null } : null;
   }
 
 
@@ -890,7 +918,7 @@ const ReglasTiempo = (() => {
     palabraLluvia, palabraDeLaVentana, comoLlueve, litrosPrevistos, iconoDeAgua, codigoConAgua, codigoDeVarias, tramosDeCodigos,
     RAYO_ENCIMA, RAYO_CERCA, RAYO_RADIO, RAYO_VIGENTE, kmEntre, loQueAunCuenta, lectorDeRayos,
     rayosConCache, vetaRayo, textoRayos,
-    CAPE_COMBINACION, TAPA_ROMPE, MODELOS_RAYO, rayoDelModelo, otrosDelAgua, rayoEnHoras,
+    CAPE_COMBINACION, TAPA_ROMPE, MODELOS_RAYO, rayoDelModelo, otrosDelAgua, rayoEnHoras, rayoCercaReciente,
     horasAlReloj, horaDelExtremo,
   });
 })();

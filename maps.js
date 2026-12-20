@@ -489,7 +489,7 @@ const TLAYERS = [
     encima:'snowfall_water_equivalent', encimaEscala:'nieveAzul',
     desc:'Lluvia en verde y nieve en azul, cada una según su intensidad (mm/h de agua). Como AguaceroWx; lo que el modelo no publica (lluvia helada, granizo) no se pinta' },
   { id:'aemet', g:'Lluvia', name:'Radar AEMET', v:null, unit:'dBZ', aemet:true,
-    desc:'Compuesto nacional de radar de AEMET — observación real, cada 10 minutos' },
+    desc:'Compuesto nacional de radar de AEMET — observación real, cada 10 minutos. Solo radares de España: Francia no sale, y en Euskadi (sin radar de AEMET) la lluvia baja de la costa se escapa. Para eso, «Radar + previsión»' },
   { id:'refl', g:'Lluvia', name:'Reflectividad', v:'precipitation', unit:'dBZ', dbz:true, escala:'dbz',
     desc:'Lluvia del modelo convertida a dBZ (Marshall-Palmer) — ESTIMADA, no es eco de radar. Como en AguaceroWx: negro donde no hay eco, color desde 5 dBZ' },
   { id:'radar', g:'Lluvia', name:'Radar observado', v:null, unit:'',
@@ -4147,9 +4147,14 @@ const Maps = {
       // Distinguir "no llueve" de "no hay dato" es lo que más importa aquí.
       const pc = (100 * this._ecoAemet.eco / this._ecoAemet.total);
       const cuanto = this._ecoAemet.eco === 0
-        ? 'sin eco en toda la península: no está lloviendo en ningún sitio'
+        ? 'sin eco en los radares de AEMET'
         : `eco de lluvia en el ${pc < 0.1 ? '<0,1' : pc.toFixed(1)} % del territorio`;
-      this.status(`Radar AEMET · compuesto nacional · observación real, no previsión · ${cuanto}`);
+      /* Su captura del 20-12-2026, 21:25: WeatherWise (EUMETNET) con lluvia en
+         Euskadi y tormentas en el sur de Francia, y esta capa casi en blanco.
+         No era fallo: AEMET solo junta SUS radares. En blanco ahí se leía
+         «no llueve», así que se dice en la barra. */
+      this.status(`Radar AEMET · compuesto nacional · observación real, no previsión · ${cuanto}`
+        + ' · OJO: solo radares de España — Francia no sale y en Euskadi la lluvia baja se escapa; para eso, «Radar + previsión»');
       this.relieveSegunCapa(); this.costaEncima();
       this.seguirEnVivo('aemet', () => this._aemet);
     } catch (e) {

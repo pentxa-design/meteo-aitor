@@ -11,7 +11,7 @@
 'use strict';
 
 /* Fecha de compilación — la sustituye deploy.sh en cada publicación. */
-const BUILD = '2026.12.20-1556';
+const BUILD = '2026.12.20-2148';
 
 /* ---------- 1. Constantes y estado ---------- */
 
@@ -772,7 +772,14 @@ function notaUnidadesMar(M) {
    de las últimas 6 h: si la boya no ha hablado, no sale nada. Nunca un
    dato viejo como si fuera de ahora. Se enseña la más cercana que
    conteste, hasta 80 km. */
+/* 20-12-2026, suyo: «pon la boya en la pestaña Mar». La de Bilbao-Vizcaya
+   de Puertos del Estado (red de aguas profundas, 2136) está a 35 km de
+   Bermeo, más cerca que la de Donostia (58 km), y desde Bilbao la de
+   Donostia quedaba fuera de los 80 km y la línea no salía. Su API manda
+   CORS (comprobado: allow-origin *), así que se lee desde el navegador,
+   sin pasar por Vercel. A esa hora: 8,9 m, pico 14,3 s, del ONO. */
 const BOYAS_EUSKOOS = [
+  { pde: 2136, nombre: 'Boya Bilbao-Vizcaya', red: 'Puertos del Estado', lat: 43.6415, lon: -3.0316 },
   { id: 'boyaDonostia_NRT_hourly_data', nombre: 'Boya de Donostia', lat: 43.563, lon: -2.0225,
     c: { ola: 'hm0', max: 'hmax', periodo: 'tp', dir: 'wave_dir', agua: 'a_60_TEMP000' } },
   { id: 'mutriku_50_wave', nombre: 'Boya de Mutriku', lat: 43.3161, lon: -2.3677,
@@ -788,7 +795,30 @@ const BOYA_RADIO_KM = 80;
 const BOYA_CACHE = new Map();
 
 /** Última lectura de una boya en las últimas 6 h, o null si no ha hablado. */
+async function leerBoyaPde(b) {
+  const ac = new AbortController();
+  const reloj = setTimeout(() => ac.abort(), 12000);
+  let d = null;
+  try {
+    const r = await fetch(`https://portus.puertos.es/portussvr/api/lastData/station/${b.pde}?locale=es`,
+      { method: 'POST', headers: { 'content-type': 'application/json' }, body: '["WAVE"]', signal: ac.signal });
+    if (!r.ok) return null;
+    d = await r.json();
+  } finally { clearTimeout(reloj); }
+  if (!d?.fecha || !Array.isArray(d.datos)) return null;
+  /* La hora va en UTC («2026-12-20 20:00:00.0»), como la de EuskOOS. */
+  const hora = new Date(String(d.fecha).replace(' ', 'T').replace(/\.\d+$/, '') + 'Z');
+  if (!(Date.now() - hora.getTime() <= 6 * 3600e3)) return null;   // nunca un dato viejo como si fuera de ahora
+  const val = (col, min, max) => {
+    const x = d.datos.find(z => z.nombreColumna === col);
+    const v = x && x.valor != null && !x.averia ? Number(x.valor) / (x.factor || 1) : null;
+    return Number.isFinite(v) && v >= min && v <= max ? v : null;
+  };
+  return { hora, ola: val('hm0', 0, 30), max: val('hmax', 0, 40), periodo: val('tp', 0, 30), dir: val('dmd', 0, 360), agua: null };
+}
+
 async function leerBoya(b) {
+  if (b.pde) return leerBoyaPde(b);
   const cols = ['time', ...Object.values(b.c)];
   const u = `https://www.euskoos.eus/erddap/tabledap/${b.id}.json?${cols.join(',')}&time>=now-6hours&orderByMax("time")`;
   const ac = new AbortController();
@@ -833,7 +863,7 @@ async function pintarBoyaMar(p) {
     c = { t: Date.now(), p: (async () => {
       const lecturas = await Promise.all(cerca.map(async x => { try { return await leerBoya(x.b); } catch { return null; } }));
       const i = lecturas.findIndex(d => d && has(d.ola));
-      return i < 0 ? null : { ...lecturas[i], nombre: cerca[i].b.nombre, km: cerca[i].km };
+      return i < 0 ? null : { ...lecturas[i], nombre: cerca[i].b.nombre, red: cerca[i].b.red || 'EuskOOS', km: cerca[i].km };
     })() };
     BOYA_CACHE.set(k, c);
   }
@@ -844,7 +874,7 @@ async function pintarBoyaMar(p) {
   const hm = `${String(r.hora.getHours()).padStart(2, '0')}:${String(r.hora.getMinutes()).padStart(2, '0')}`;
   const m1 = v => v.toFixed(1).replace('.', ',');
   el.hidden = false;
-  el.innerHTML = `Medido de verdad · <b>${esc(r.nombre)}</b> (EuskOOS, ${Math.round(r.km)} km): ola <b>${m1(r.ola)} m</b>`
+  el.innerHTML = `Medido de verdad · <b>${esc(r.nombre)}</b> (${esc(r.red || 'EuskOOS')}, ${Math.round(r.km)} km): ola <b>${m1(r.ola)} m</b>`
     + (has(r.max) ? ` · máxima <b>${m1(r.max)} m</b>` : '')
     + (has(r.periodo) ? ` · periodo <b>${m1(r.periodo)} s</b>` : '')
     + (has(r.dir) && rumboLargo(r.dir) ? ` · del <b>${esc(rumboLargo(r.dir))}</b> (${Math.round(r.dir)}°)` : '')
@@ -2594,7 +2624,7 @@ function assess(h, thr, quePerfil, place = null) {
      (20-09-2026). */
   const lloviendo = has(h.prec) && h.prec >= (thr?.rainWarn ?? 0.2);
 
-  if (tormentaAhora) bump('no', `Tormenta prevista (${wmoText(h.code)}) — riesgo eléctrico`);
+  if (tormentaAhora) { bump('no', `Tormenta prevista (${wmoText(h.code)}) — riesgo eléctrico`); R[R.length - 1].porCodigo = true; }
 
   /* — LA TAPA, que es la que avisó de verdad ─────────────────────────
      La noche del 23-08-2026 cayeron rayos en el Duranguesado y Lekeitio
@@ -4759,10 +4789,52 @@ function rayoMedidoVeta(place, ahora = Date.now()) {
   if (!(ahora - fin <= RAYO_VIGENTE)) return null;
   return { ...f, hastaVeto: fin + RAYO_VIGENTE };
 }
+/* ── EL CÓDIGO DE TORMENTA PIDE RAYO MEDIDO PARA IR EN ROJO (20-12-2026) ──
+   Decisión suya (la regla y el porqué, en `ReglasTiempo.rayoCercaReciente`).
+   `rayoCercaDe` devuelve lo medido a menos de RAYO_CERCA km en la última
+   hora y media: {n, km, hasta}, `null` si se ha mirado y no hay, o
+   `undefined` si no se ha podido mirar (y entonces el rojo se queda). */
+function rayoCercaDe(place, ahora = Date.now()) {
+  if (!place) return undefined;
+  const R = deEsteSitio(S.rayos, place);
+  if (R?.d?.filas) return ReglasTiempo.rayoCercaReciente(
+    R.d.filas.map(f => ({ hasta: f.hasta, n: f.cerca, km: f.masCerca?.km ?? RAYO_CERCA })), ahora);
+  const T = S.rayosTorres?.d;
+  if (!T) return undefined;
+  const t = (T.tocadas || []).find(x => key(x.t) === key(place));
+  if (t) return t.marcosCerca ? ReglasTiempo.rayoCercaReciente(t.marcosCerca, ahora) : undefined;
+  /* No tocada: se miró y no cayó nada a menos de 30 km… si es de los guardados. */
+  return (S.saved || []).some(x => key(x) === key(place)) ? null : undefined;
+}
+/** Pasa a ámbar el rojo que solo sale del código de tormenta de un modelo si AEMET no ha medido rayos cerca. Reversible. */
+function rebajarCodigoSinRayo(h, place, ahora = Date.now()) {
+  if (!h) return h;
+  if (h.stConCodigo) { h.st = h.stConCodigo; delete h.stConCodigo; }
+  for (const r of h.reasons || []) if (r.txtCodigo) { r.txt = r.txtCodigo; r.s = r.sCodigo; delete r.txtCodigo; delete r.sCodigo; }
+  const r = (h.reasons || []).find(x => x.porCodigo && x.s === 'no');
+  if (!r) return h;
+  const rc = rayoCercaDe(place, ahora);
+  r.txtCodigo = r.txt; r.sCodigo = r.s;
+  if (rc === undefined) { r.txt += ' · no he podido mirar los rayos medidos de AEMET, así que se queda en rojo'; return h; }
+  if (rc) {
+    r.txt += ` · y AEMET ha medido ${rc.n} rayo${rc.n === 1 ? '' : 's'} a menos de ${RAYO_CERCA} km`
+           + (has(rc.km) ? `, el más cercano a ${kmTxt(rc.km)} km` : '');
+    return h;
+  }
+  r.s = 'warn';
+  r.txt = `Un modelo da tormenta (${wmoText(h.code)}) — puede tronar, pero AEMET no ha medido rayos a menos de ${RAYO_CERCA} km en la última hora y media: por eso no va en rojo`;
+  h.stConCodigo = h.st;
+  h.st = (h.reasons || []).some(x => x.s === 'no') ? 'no' : 'warn';
+  return h;
+}
+
 function vetarPorRayo(hrs, place, ahora = Date.now()) {
   if (!hrs?.length) return hrs;
   const rm = rayoMedidoVeta(place, ahora);
   for (const h of hrs) {
+    /* El veto de abajo se deshace con stSinRayo; esto, con stConCodigo. Primero el veto. */
+    if (h.stSinRayo) { h.st = h.stSinRayo; h.reasons = (h.reasons || []).filter(r => !r.rayoMedido); delete h.stSinRayo; }
+    rebajarCodigoSinRayo(h, place, ahora);
     /* Primero se deshace lo de la vez anterior: el veto dura lo que dura. */
     if (h.stSinRayo) { h.st = h.stSinRayo; h.reasons = (h.reasons || []).filter(r => !r.rayoMedido); delete h.stSinRayo; }
     if (!rm || !h?.date) continue;
@@ -7853,6 +7925,23 @@ function avisoClaveAemet(j) {
   if (!viejo) document.body.prepend(n);
 }
 
+/* ── EUSKALMET, UNA SEGUNDA VEZ SI NO CONTESTA (20-12-2026) ──────────
+   Suyo, viendo «Euskalmet no contesta ahora» en Bermeo y Sollube a las
+   21:17: «pues es más importante». Lo es: mide cada 10 min, y AEMET
+   llegaba con 78 min de retraso. Probado a las 21:20 con 20 sitios: 24
+   estaciones leídas en 4,5 s, o sea que fue un tropiezo suelto, y un
+   tropiezo dejaba la pestaña sin Euskalmet hasta recargar a mano. Si no
+   contesta bien (red, error, o `ok:false` = ninguna leída), se pregunta
+   otra vez a los 3 s. Una sola: el servidor no guarda esos fallos en la
+   caché, así que la segunda va de verdad a Euskalmet. */
+async function euskalmetConReintento(url, espera = 3000) {
+  const malo = async x => { if (!x.ok) return true;
+    const j = await x.clone().json().catch(() => null); return !j || j.ok === false || j.error; };
+  try { const x = await fetch(url); if (!(await malo(x))) return x; } catch { /* va al segundo intento */ }
+  await new Promise(r => setTimeout(r, espera));
+  return fetch(url);
+}
+
 async function cargarObservacion() {
   const el = $('#obs'), hint = $('#obsHint');
   if (!el) return;
@@ -7894,7 +7983,7 @@ async function cargarObservacion() {
          acababan en la misma lista vacía, o sea: sus estaciones de
          referencia (Oiz, Sollube, Punta Galea) desaparecían de la
          pantalla sin una palabra. Se separan (01-09-2026). */
-      fetch(`/api/euskalmet?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}&radio=25`)
+      euskalmetConReintento(`/api/euskalmet?lat=${p.lat.toFixed(4)}&lon=${p.lon.toFixed(4)}&radio=25`)
         .then(async x => x.ok ? x.json() : { _fallo: `error ${x.status}` })
         .catch(e => ({ _fallo: String(e?.message || e).slice(0, 50) })),
     ]);
@@ -8225,7 +8314,7 @@ async function medidasDeTodos(sitios) {
 
   try {
     const [r, aemet] = await Promise.all([
-      fetch(`/api/euskalmet?puntos=${encodeURIComponent(puntos)}`),
+      euskalmetConReintento(`/api/euskalmet?puntos=${encodeURIComponent(puntos)}`),
       /* AEMET no acepta varios puntos, así que van en paralelo. Medido:
          0,13-0,18 s cada una, y no bloquean el pintado. */
       /* ── «NO HE PODIDO PREGUNTAR» NO ES «NO HAY» ─────────────────
@@ -9396,7 +9485,11 @@ async function discrepaTorres(sitios) {
    magnitud se mueve. */
 /** ¿El rayo del parte es rojo? Solo con el código de tormenta de un modelo;
  *  la pareja CAPE+tapa sola es «puede tronar», ámbar (04-10-2026). */
-function rayoRojoDelParte(d) { return !!(d?.salta && (d.porCodigo || d.codigo)); }
+/* Con `place`, el código también pide rayo medido a menos de 30 km en la
+   última hora y media (20-12-2026, decisión suya; ver `rebajarCodigoSinRayo`). */
+function rayoRojoDelParte(d, place) {
+  return !!(d?.salta && (d.porCodigo || d.codigo)) && (!place || rayoCercaDe(place) !== null);
+}
 
 function huellaParte(d) {
   if (!d) return null;
@@ -10630,7 +10723,7 @@ function renderParte() {
   const nSalta = conRayo.length;
   /* ROJO SOLO CON CÓDIGO (04-10-2026): la pareja CAPE+tapa sola es «puede
      tronar», en ámbar. Se nombran aparte, para que se lean distinto. */
-  const rojos = conRayo.filter(x => rayoRojoDelParte(x.d)), puedenTronar = conRayo.filter(x => !rayoRojoDelParte(x.d));
+  const rojos = conRayo.filter(x => rayoRojoDelParte(x.d, x.p)), puedenTronar = conRayo.filter(x => !rayoRojoDelParte(x.d, x.p));
   const v_ = ventanaParte();
   const cual = v_.etiqueta;
   const cab = $('#parteCab');
@@ -10728,14 +10821,15 @@ function renderParte() {
          así, con quién lo da y desde qué hora. Si además hay pareja, va la
          pareja y el código detrás. (03-10-2026) */
       const lineaCodigo = d.codigo
-        ? `<div class="pt__d"><b>${esc(d.codigo.quien)} da tormenta</b> (su código de tormenta) desde las ${hm(d.codigo.hora)}</div>` : '';
+        ? `<div class="pt__d"><b>${esc(d.codigo.quien)} da tormenta</b> (su código de tormenta) desde las ${hm(d.codigo.hora)}${
+            rayoCercaDe(p) === null ? ' · <b>AEMET no ha medido rayos a menos de 30 km</b> en la última hora y media: por eso va como «puede tronar»' : ''}</div>` : '';
       const cuerpoR = `${lineaLluvia(k)}${lineaRacha(k)}
           ${d.porCodigo ? '' : `<div class="pt__d"><b>CAPE ${nCape(d.cape)}</b> con la
             <b>tapa en ${nCape(d.cin)}</b>, a las ${hm(d.hora)}
             <span class="pt__m">· lo ve ${esc(d.modelo)}${cuantosLoVen(d)}</span></div>`}
           ${lineaCodigo}
           ${cuandoSePuede(k)}${lineaCambio(k)}`;
-      const rojo = rayoRojoDelParte(d);
+      const rojo = rayoRojoDelParte(d, p);
       const etq = rojo && d.codigo?.hora && d.codigo?.fin
         ? `RAYO ${esc(tramo(d.codigo.hora, d.codigo.fin))}` : `${rojo ? 'RAYO' : 'PUEDE TRONAR'} ${esc(cuando)}`;
       /* Con «puede tronar» (ámbar) y además agua o sirimiri, en rojo: el
@@ -13065,7 +13159,7 @@ function antesDeSalir() {
     const hs = S.data.hours.slice(0, SALIR_HORAS);
     const estados = [], motivos = [];
     for (const h of hs) {
-      const a = assess(h, thr, S.perfil, p);
+      const a = rebajarCodigoSinRayo({ ...assess(h, thr, S.perfil, p), code: h.code }, p);
       estados.push(a.st);
       for (const r of a.reasons) if (r.s !== 'go') motivos.push({ s: r.s, txt: `${hh(h)} · ${r.txt}` });
     }
@@ -13429,6 +13523,7 @@ function motivosDeFranja(f, hs) {
   if (!f || (f.st !== 'warn' && f.st !== 'no')) return '';
   const corto = t => /^Ráfaga|^Racha/i.test(t) ? 'racha' : /^Viento/i.test(t) ? 'viento'
     : /^Sirimiri/i.test(t) ? 'sirimiri' : /^Precipitaci|lluvia|^Llueve|chubasco/i.test(t) ? 'lluvia'
+    : /^Un modelo da tormenta/.test(t) ? 'puede tronar'
     : /rayo|tormenta|CAPE|tapa|elevación/i.test(t) ? 'tormenta' : /niev|hielo|isocero/i.test(t) ? 'nieve o hielo'
     : /^Visibilidad|niebla/i.test(t) ? 'niebla' : /^Sensación|frío/i.test(t) ? 'frío' : /calor/i.test(t) ? 'calor' : 'ver la hora';
   const ini = f.ini.getTime(), fin = f.fin.getTime(), vistos = [];
