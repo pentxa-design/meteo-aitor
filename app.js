@@ -11,7 +11,7 @@
 'use strict';
 
 /* Fecha de compilación — la sustituye deploy.sh en cada publicación. */
-const BUILD = '2026.12.20-1536';
+const BUILD = '2026.12.20-1556';
 
 /* ---------- 1. Constantes y estado ---------- */
 
@@ -7832,6 +7832,27 @@ function textoDesnivel(dn, elevModelo, cota) {
    de cada medida y se marca en ámbar lo que pase de dos horas. Un dato
    de esta mañana no es «lo que hay ahora».                            */
 
+/* ── LA CLAVE DE AEMET SE AVISA ARRIBA, NO DENTRO DE LAS ESTACIONES ──
+   20-12-2026. La clave caducó el 01-12 y durante 19 días nadie se
+   enteró: el aviso de «caduca en N días» vivía DENTRO de la pantalla de
+   estaciones, y al caducar esa pantalla dejó de cargarse y el aviso se
+   fue con ella. Ahora sale arriba del todo, en cualquier pestaña, en
+   cuanto cualquier consulta a /estaciones lo sepa. Sin peticiones de
+   más: se engancha a las que ya se hacen. */
+function avisoClaveAemet(j) {
+  const viejo = document.getElementById('avisoClaveAemet');
+  const caducada = !!j?.caducada;
+  const pronto = j?.claveCaduca && j.claveCaduca.dias <= 7 ? j.claveCaduca : null;
+  if (!caducada && !pronto) { if (j && !j.error && viejo) viejo.remove(); return; }
+  const html = caducada
+    ? `<b>La clave de AEMET está caducada.</b> ${esc(j.reason || '')} Mientras tanto no salen las estaciones de AEMET; las de Euskalmet sí.`
+    : `<b>La clave de AEMET caduca ${pronto.dias <= 0 ? 'YA' : `en ${pronto.dias} días`}</b> (${esc(pronto.fecha)}). Pide otra en opendata.aemet.es y pásamela.`;
+  const n = viejo || Object.assign(document.createElement('p'), { id: 'avisoClaveAemet', className: 'note note--avisa' });
+  n.style.cssText = 'position:sticky;top:0;z-index:50;margin:0;border-radius:0';
+  n.innerHTML = html;
+  if (!viejo) document.body.prepend(n);
+}
+
 async function cargarObservacion() {
   const el = $('#obs'), hint = $('#obsHint');
   if (!el) return;
@@ -7886,7 +7907,13 @@ async function cargarObservacion() {
        que haya; solo si fallan las dos redes se da por caída. */
     const d = await r.json().catch(() => ({ error: true, reason: `error ${r.status}` }));
     const aemetFallo = (!r.ok || d.error) ? (d.reason || `error ${r.status}`) : null;
-    if (aemetFallo && (rEus?._fallo || !rEus?.estaciones?.length)) throw new Error(aemetFallo);
+    seguro('aviso clave AEMET', () => avisoClaveAemet(d));
+    /* Si caen las dos se dicen LAS DOS: antes solo salía lo de AEMET y
+       Euskalmet desaparecía sin una palabra (Bilbao, 20-12-2026). */
+    if (aemetFallo && (rEus?._fallo || !rEus?.estaciones?.length))
+      throw new Error(`${aemetFallo} Y Euskalmet: ${rEus?._fallo
+        ? `no se ha podido preguntar (${rEus._fallo})`
+        : (rEus?.nota || 'ninguna estación cercana con viento ahora')}`);
     if (aemetFallo) {
       el.insertAdjacentHTML('beforebegin', `<p class="note note--avisa" id="obsAemet">
         <b>Las estaciones de AEMET no salen:</b> ${esc(aemetFallo)}.
@@ -8222,6 +8249,7 @@ async function medidasDeTodos(sitios) {
       fetch(`/estaciones?puntos=${encodeURIComponent(puntos)}&radio=40`)
         .then(async x => {
           const j = await x.json().catch(() => null);
+          seguro('aviso clave AEMET', () => avisoClaveAemet(j));
           if (!x.ok || j?.error) {
             S.medidoSinAemet = `no he podido preguntar a AEMET${
               j?.reason ? ` (${String(j.reason).slice(0, 80)})` : x.status ? ` (error ${x.status})` : ''}`;

@@ -654,8 +654,7 @@ export default async function handler(req, res) {
       .map(s => ({ Codigo: s.c, Nombre: s.n, LATWGS84: s.la, LONWGS84: s.lo,
                    km: km(lat, lon, s.la, s.lo) }))
       .filter(s => s.km <= radio)
-      .sort((a, b) => a.km - b.km)
-      .slice(0, TOPE);
+      .sort((a, b) => a.km - b.km);
 
     /* CON `?debug=1` SE CUENTA POR QUÉ SE CAE CADA UNA. Puesto el
        28-08-2026 tras media hora adivinando: la función decía «4
@@ -674,6 +673,21 @@ export default async function handler(req, res) {
     const caidas = [];
 
     const fallosRed = new Set();
+    /* ── SI LAS CUATRO MÁS CERCANAS NO DAN VIENTO, SE MIRAN LAS SIGUIENTES
+       (20-12-2026). En Bilbao las cuatro de al lado —La Merced, Abusu,
+       Sangroniz y Deusto— no publican viento, y con la clave de AEMET
+       caducada la pantalla de estaciones se quedaba EN BLANCO teniendo
+       Euskalmet aparatos con viento a pocos km. Se sigue de cuatro en
+       cuatro, hasta tres tandas, y SOLO cuando la anterior no dio ninguna:
+       el gasto de más es únicamente en ese caso (ojo con Vercel). */
+    let miradas = 0, estaciones = [];
+    for (let tanda = 0; tanda < 3 && !estaciones.length; tanda++) {
+      const lote = cerca.slice(tanda * TOPE, (tanda + 1) * TOPE);
+      if (!lote.length) break;
+      miradas += lote.length;
+      estaciones = await leerLote(lote);
+    }
+    async function leerLote(cerca) {
     const resultados = [];
     const aTiempo = await conPlazo(Promise.all(cerca.map(async (s, i) => {
       try {
@@ -694,20 +708,19 @@ export default async function handler(req, res) {
       fallosRed.add(s.Codigo); resultados[i] = null;
       caidas.push({ nombre: s.Nombre, km: Math.round(s.km * 10) / 10, porque: `sin respuesta en ${PLAZO_MS / 1000} s` });
     });
-    const leidas = resultados;
-
-    const estaciones = leidas.filter(Boolean).sort((a, b) => a.km - b.km);
+    return resultados.filter(Boolean).sort((a, b) => a.km - b.km);
+    }
     return contestar(res, {
       ok: true, hayClave: true,
       fuente: 'Euskalmet · Gobierno Vasco',
       consultado: new Date().toISOString(),
-      miradas: cerca.length, estacionesCaidas: fallosRed.size,
+      miradas, estacionesCaidas: fallosRed.size,
       estaciones,
       caidas,
       debug: depurar ? notas : undefined,
       nota: estaciones.length ? undefined
         : 'Ninguna de las estaciones cercanas publica viento en esta hora.',
-    }, segundosDeCache({ leidas: estaciones.length, pedidas: cerca.length, fallosRed: fallosRed.size }));
+    }, segundosDeCache({ leidas: estaciones.length, pedidas: miradas, fallosRed: fallosRed.size }));
   } catch (e) {
     /* «fetch failed» a secas no dice nada y cuesta media hora. Se pone
        de dónde venía. */
