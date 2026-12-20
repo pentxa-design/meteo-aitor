@@ -192,7 +192,7 @@ function traducir(linea, ahora = new Date()){
   const filas = [];          // {etq, cod, txt, prev}
   const presente = [];       // tiempo presente (no previsión)
   const previsto = [];       // tiempo en la tendencia
-  let visM = null, techo = null;
+  let visM = null, techo = null, vientoKmh = null;
   let estacion = '', cavok = false, auto = false, nubes = [], tSat = null, prev = false, desconocido = false;
   const add = (etq, cod, txt, extra={}) => filas.push({etq, cod, txt, prev, ...extra});
 
@@ -233,6 +233,7 @@ function traducir(linea, ahora = new Date()){
       const f = m[4] === 'KT' ? 1.852 : m[4] === 'MPS' ? 3.6 : 1;
       if (m[2] === '//') { add('Viento', t, 'La máquina no ha podido medir el viento', {malo:true}); continue; }
       const v = Math.round(+m[2] * f);
+      if (!prev) vientoKmh = v;
       let txt;
       if (+m[2] === 0) txt = 'Calma';
       else {
@@ -312,10 +313,10 @@ function traducir(linea, ahora = new Date()){
     add('Sin traducir', t, 'No sé leer este trozo', {malo:true});
   }
 
-  return { filas, veredicto: veredicto(presente, previsto, cavok, auto, nubes, tSat), cat: categoria(visM, techo, cavok), estacion, desconocido, linea };
+  return { filas, veredicto: veredicto(presente, previsto, cavok, auto, nubes, tSat, visM, vientoKmh), cat: categoria(visM, techo, cavok), estacion, desconocido, linea };
 }
 
-function veredicto(presente, previsto, cavok, auto, nubes, tSat){
+function veredicto(presente, previsto, cavok, auto, nubes, tSat, visM = null, vientoKmh = null){
   const ahora = presente.filter(p => !p.nada && p.pre !== 'VC' && p.pre !== 'RE');
   const cerca = presente.filter(p => p.pre === 'VC');
   const antes = presente.filter(p => p.pre === 'RE');
@@ -336,13 +337,19 @@ function veredicto(presente, previsto, cavok, auto, nubes, tSat){
   else if (antes.length) v = {c:'warn', t:'Llovió hace poco; ahora no', d:antes.map(p => p.txt).join(' · ')};
   else {
     const niebla = ahora.filter(p => p.osc).map(p => p.txt);
-    v = {c:'dry', t:'No llueve', d: cavok ? 'CAVOK: sin lluvia y buena visibilidad.' : niebla.length ? niebla.join(' · ') : 'No hay ningún código de lluvia en el parte.'};
+    const fg = ahora.some(p => p.osc === 'FG'), br = ahora.some(p => p.osc === 'BR');
+    const seVe = visM === null ? '' : ` Se ve a ${visM >= 10000 ? '10 km o más' : visM < 1000 ? visM + ' m' : coma(visM/1000, 1) + ' km'}.`;
+    if (fg || br) v = {c:'warn', t: fg ? 'Niebla' : 'Neblina', d: `${niebla.join(' · ')}. Sin lluvia.${seVe}`};
+    else v = {c:'dry', t:'No llueve', d: cavok ? 'CAVOK: sin lluvia y buena visibilidad.' : niebla.length ? niebla.join(' · ') : 'No hay ningún código de lluvia en el parte.'};
     if (auto && !cavok) v.d += ' Ojo: estación automática; algún fenómeno se le puede escapar.';
   }
   const extra = [];
   if (nubes.includes('CB') && !/Tormenta/.test(v.t)) extra.push('Hay cumulonimbos: nubes de tormenta cerca.');
   else if (nubes.includes('TCU') && !/Tormenta/.test(v.t)) extra.push('Hay cúmulos creciendo.');
-  if (tSat !== null && tSat <= 1 && v.c === 'dry') extra.push('Temperatura y rocío casi iguales: aire saturado.');
+  if (tSat !== null && tSat <= 1 && v.c === 'dry') {
+    if (vientoKmh !== null && vientoKmh <= 10) extra.push(`Riesgo de niebla: temperatura y rocío casi iguales y viento flojo (${vientoKmh} km/h).`);
+    else extra.push(`Temperatura y rocío casi iguales: aire saturado${vientoKmh !== null ? `, pero con ${vientoKmh} km/h de viento cuesta que cuaje la niebla` : ''}.`);
+  }
   if (previsto.some(p => p.ts)) extra.push('Prevé tormenta en las próximas 2 h.');
   else if (previsto.some(p => p.agua)) extra.push('Prevé lluvia en las próximas 2 h.');
   if (extra.length) v.d = v.d.replace(/\.?$/, '. ') + extra.join(' ');

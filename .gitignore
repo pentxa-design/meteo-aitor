@@ -5,3 +5,7 @@ node_modules/
 .env
 .env.local
 *.tgz
+
+# Locales: correos y pruebas, el repo es público
+capturas/
+paletas/

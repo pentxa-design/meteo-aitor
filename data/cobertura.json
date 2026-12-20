@@ -1,5 +1,5 @@
 {
-  "cuando": "2026-11-10T07:58:27.781Z",
+  "cuando": "2026-12-20T14:34:28.636Z",
   "sitios": [
     "Bermeo",
     "Calpe"
@@ -124,7 +124,6 @@
     ],
     "visibility": [
       "best_match",
-      "icon_seamless",
       "ecmwf_ifs",
       "knmi_harmonie_arome_europe",
       "gfs_seamless"

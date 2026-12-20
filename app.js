@@ -11,7 +11,7 @@
 'use strict';
 
 /* Fecha de compilación — la sustituye deploy.sh en cada publicación. */
-const BUILD = '2026.11.10-0900';
+const BUILD = '2026.12.20-1536';
 
 /* ---------- 1. Constantes y estado ---------- */
 
@@ -3555,7 +3555,6 @@ const COBERTURA = {
   ],
   "visibility": [
     "best_match",
-    "icon_seamless",
     "ecmwf_ifs",
     "knmi_harmonie_arome_europe",
     "gfs_seamless"
@@ -7842,7 +7841,7 @@ async function cargarObservacion() {
      Bermeo se quedaba puesto el aviso de Sollube, hablando de una cima
      con el pueblo en pantalla. Visto el 28-08-2026 al añadir el segundo
      aviso; el de la clave de AEMET llevaba así desde que se puso. */
-  $$('#obsCad, #obsAlt, #obsCaidas').forEach(n => n.remove());
+  $$('#obsCad, #obsAlt, #obsCaidas, #obsAemet').forEach(n => n.remove());
   el.innerHTML = `<p class="note">Consultando estaciones…</p>`;
 
   try {
@@ -7878,8 +7877,21 @@ async function cargarObservacion() {
         .then(async x => x.ok ? x.json() : { _fallo: `error ${x.status}` })
         .catch(e => ({ _fallo: String(e?.message || e).slice(0, 50) })),
     ]);
-    const d = await r.json();
-    if (!r.ok || d.error) throw new Error(d.reason || `error ${r.status}`);
+    /* ── SI AEMET FALLA, EUSKALMET SIGUE SALIENDO (20-12-2026) ─────────
+       Esto lanzaba un error en cuanto AEMET fallaba, y con él se iba la
+       pantalla ENTERA, también las de Euskalmet, que contestaban bien.
+       Pasó de verdad: la clave de AEMET caducó el 01-12-2026 y desde ese
+       día Matxitxako, Almike o el Oiz no salían, con Euskalmet midiendo
+       108 km/h en el faro. Ahora AEMET que falla se DICE y se sigue con lo
+       que haya; solo si fallan las dos redes se da por caída. */
+    const d = await r.json().catch(() => ({ error: true, reason: `error ${r.status}` }));
+    const aemetFallo = (!r.ok || d.error) ? (d.reason || `error ${r.status}`) : null;
+    if (aemetFallo && (rEus?._fallo || !rEus?.estaciones?.length)) throw new Error(aemetFallo);
+    if (aemetFallo) {
+      el.insertAdjacentHTML('beforebegin', `<p class="note note--avisa" id="obsAemet">
+        <b>Las estaciones de AEMET no salen:</b> ${esc(aemetFallo)}.
+        Las de Euskalmet de abajo son medidas de verdad y siguen al día.</p>`);
+    }
 
     // La clave de AEMET caduca cada tres meses: avisar antes, no después
     if (d.claveCaduca) {

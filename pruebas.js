@@ -15239,6 +15239,18 @@ grupo('La capa «Nubes» como Windy también en Claro (27-10-2026, «solo pintá
      ['clouds_low', 'clouds_mid', 'clouds_high', 'niebla'].every(id => g({ id }, 'claro') === true) && g({ id: 'niebla' }, 'color') === false);
 }
 
+// Traductor de METAR: la niebla se dice como niebla (07-12-2026, pedido suyo).
+{
+  const h = fs.readFileSync(path.join(__dirname, 'metar.html'), 'utf8');
+  const tr = new Function(h.split('<script>')[1].split('function separar')[0] + ';return traducir;')();
+  const d = new Date('2026-12-07T19:00:00Z');
+  const v = l => tr(l, d).veredicto;
+  ok('METAR con FG y 800 m: titular «Niebla», no «No llueve»', v('METAR LFPG 071830Z 00000KT 0800 FG VV002 M01/M01 Q1039').t === 'Niebla');
+  ok('METAR con BR: titular «Neblina»', v('METAR LEBB 071830Z 18003KT 3000 BR FEW005 08/07 Q1036').t === 'Neblina');
+  ok('   rocío = temperatura y viento flojo: avisa riesgo de niebla', /Riesgo de niebla/.test(v('METAR LEBB 071830Z 18004KT 9999 FEW020 08/08 Q1036').d));
+  ok('   con 28 km/h de viento NO dice riesgo de niebla', !/Riesgo de niebla/.test(v('METAR LEBB 071830Z 18015KT 9999 FEW020 08/08 Q1036').d));
+}
+
 Promise.all(globalThis.__pendientes || []).then(() => {
 console.log(`\n  ${pasadas} bien, ${fallos} mal\n`);
 if (fallos) {
