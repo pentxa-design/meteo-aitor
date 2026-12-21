@@ -15342,6 +15342,24 @@ grupo('La capa «Nubes» como Windy también en Claro (27-10-2026, «solo pintá
      && /horaCorta\(c\.visto\) \+ camaraVieja\(c\.visto\)/.test(src));
 }
 
+// Desde Eibar: la boya costera más cercana Y la de Bilbao-Vizcaya, mar abierto (21-12-2026, suyo).
+{
+  const el = { hidden: true, innerHTML: '' };
+  const f = new Function('$', 'S', 'BOYAS_EUSKOOS', 'leerBoya', 'kmEntre', 'has', 'esc', 'rumboLargo', 'BOYA_RADIO_KM', 'BOYA_CACHE',
+    sacar('async function pintarBoyaMar(') + '\nreturn pintarBoyaMar;');
+  const eibar = { lat: 43.184, lon: -2.473 };
+  const boyas = [{ nombre: 'Boya de Mutriku', lat: 43.3161, lon: -2.3677, c: {} },
+                 { pde: 2136, nombre: 'Boya Bilbao-Vizcaya', red: 'Puertos del Estado', lat: 43.6415, lon: -3.0316 }];
+  const km = (a, b) => Math.hypot((a.lat - b.lat) * 111, (a.lon - b.lon) * 81);
+  const lee = async b => ({ hora: new Date(), ola: b.pde ? 8.9 : 3.6, max: null, periodo: 13, dir: 20, agua: null });
+  const fn = f(() => el, { place: eibar }, boyas, lee, km, x => x != null && Number.isFinite(x), x => String(x), () => 'nor-noreste', 80, new Map());
+  (globalThis.__pendientes ??= []).push((async () => {
+    await fn(eibar);
+    ok('desde Eibar salen las dos boyas: Mutriku (costera, la más cercana) y Bilbao-Vizcaya (mar abierto)',
+       /Boya de Mutriku/.test(el.innerHTML) && /Boya Bilbao-Vizcaya<\/b> \(Puertos del Estado, \d+ km, mar abierto\): ola <b>8,9 m/.test(el.innerHTML), el.innerHTML);
+  })());
+}
+
 Promise.all(globalThis.__pendientes || []).then(() => {
 console.log(`\n  ${pasadas} bien, ${fallos} mal\n`);
 if (fallos) {

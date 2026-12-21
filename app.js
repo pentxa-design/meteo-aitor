@@ -11,7 +11,7 @@
 'use strict';
 
 /* Fecha de compilación — la sustituye deploy.sh en cada publicación. */
-const BUILD = '2026.12.20-2157';
+const BUILD = '2026.12.21-0919';
 
 /* ---------- 1. Constantes y estado ---------- */
 
@@ -862,24 +862,33 @@ async function pintarBoyaMar(p) {
   if (!c || Date.now() - c.t > 10 * 60e3) {
     c = { t: Date.now(), p: (async () => {
       const lecturas = await Promise.all(cerca.map(async x => { try { return await leerBoya(x.b); } catch { return null; } }));
-      const i = lecturas.findIndex(d => d && has(d.ola));
-      return i < 0 ? null : { ...lecturas[i], nombre: cerca[i].b.nombre, red: cerca[i].b.red || 'EuskOOS', km: cerca[i].km };
+      /* Hasta DOS (21-12-2026, suyo desde Eibar: «¿por qué no ponen la de
+         Bizkaia?»): la más cercana —costera, como Mutriku— y, si contesta y
+         está dentro de los 80 km, la de Bilbao-Vizcaya, que es mar abierto
+         y es otra cosa: la ola que llega antes de romper en la costa. */
+      const buenas = cerca.map((x, i) => lecturas[i] && has(lecturas[i].ola)
+        ? { ...lecturas[i], nombre: x.b.nombre, red: x.b.red || 'EuskOOS', km: x.km, pde: !!x.b.pde } : null).filter(Boolean);
+      if (!buenas.length) return null;
+      const otra = buenas.find((x, i) => i > 0 && x.pde !== buenas[0].pde);
+      return otra ? [buenas[0], otra] : [buenas[0]];
     })() };
     BOYA_CACHE.set(k, c);
   }
-  const r = await c.p;
+  const rr = await c.p;
   const sigue = S.place && `${S.place.lat.toFixed(3)},${S.place.lon.toFixed(3)}` === k;
   if (!sigue) return;                            // ya está mirando otro sitio
-  if (!r) { apagar(); return; }
-  const hm = `${String(r.hora.getHours()).padStart(2, '0')}:${String(r.hora.getMinutes()).padStart(2, '0')}`;
+  if (!rr || !rr.length) { apagar(); return; }
   const m1 = v => v.toFixed(1).replace('.', ',');
   el.hidden = false;
-  el.innerHTML = `Medido de verdad · <b>${esc(r.nombre)}</b> (${esc(r.red || 'EuskOOS')}, ${Math.round(r.km)} km): ola <b>${m1(r.ola)} m</b>`
+  el.innerHTML = rr.map(r => {
+    const hm = `${String(r.hora.getHours()).padStart(2, '0')}:${String(r.hora.getMinutes()).padStart(2, '0')}`;
+    return `Medido de verdad · <b>${esc(r.nombre)}</b> (${esc(r.red || 'EuskOOS')}, ${Math.round(r.km)} km${r.pde ? ', mar abierto' : ''}): ola <b>${m1(r.ola)} m</b>`
     + (has(r.max) ? ` · máxima <b>${m1(r.max)} m</b>` : '')
     + (has(r.periodo) ? ` · periodo <b>${m1(r.periodo)} s</b>` : '')
     + (has(r.dir) && rumboLargo(r.dir) ? ` · del <b>${esc(rumboLargo(r.dir))}</b> (${Math.round(r.dir)}°)` : '')
     + (has(r.agua) ? ` · agua ${m1(r.agua)}°` : '')
     + ` · a las ${hm}`;
+  }).join('<br>');
 }
 
 /** Dónde lee de verdad el modelo de olas (19-09-2026, el sábado de las
